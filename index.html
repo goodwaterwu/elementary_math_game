@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>數學真好玩：台灣國小數學闖關地圖</title>
+  <meta name="description" content="專為台灣國小 115 學年度 1～6 年級康軒版數學設計的地圖型闖關遊戲，支援安裝到桌面與自動存檔。" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="數學真好玩" />
+  <link id="dynamic-manifest" rel="manifest" href="manifest.json" />
+  <link id="dynamic-apple-icon" rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="icons/icon-192.png" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Fredoka -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="text-slate-800 antialiased">
+  <!-- 頂部固定導覽列（針對手機與平板最佳化雙層／單層自適應配置） -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-2 border-sky-200 shadow-sm safe-top">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 pb-2.5 pt-1 sm:py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+      <!-- 第一列：返回按鈕、Logo 與手機版快捷工具（嚴格防重疊排版） -->
+      <div class="flex items-center justify-between gap-2 w-full md:w-auto min-w-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-hidden">
+          <button id="btn-nav-back" onclick="App.goBack()" class="hidden btn-game px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-2xl bg-sky-100 hover:bg-sky-200 border-2 border-sky-300 text-sky-900 text-xs sm:text-sm font-black items-center gap-1 shrink-0 h-auto whitespace-nowrap">
+            <span>⬅️</span>
+            <span id="btn-nav-back-label" class="hidden sm:inline">返回上一層</span>
+            <span id="btn-nav-back-label-sm" class="sm:hidden">返回</span>
+          </button>
+          <button onclick="App.goHome()" class="flex items-center gap-2 sm:gap-2.5 text-left group focus:outline-none min-w-0 overflow-hidden">
+            <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-emerald-500 flex items-center justify-center shadow-md group-hover:scale-105 transition shrink-0">
+              <span class="text-xl sm:text-2xl">🏝️</span>
+            </div>
+            <div id="nav-brand-text" class="min-w-0 overflow-hidden">
+              <h1 class="text-sm sm:text-lg lg:text-xl font-black tracking-tight text-sky-900 leading-snug whitespace-nowrap truncate">數學真好玩</h1>
+              <p class="text-[10px] sm:text-xs font-bold text-emerald-600 leading-snug hidden sm:block">國小 115 學年度康軒版數學</p>
+            </div>
+          </button>
+        </div>
+
+        <!-- 手機版右側工具按鈕（平板 md 以上移到右側統一排列） -->
+        <div class="flex md:hidden items-center gap-1.5 shrink-0 pl-1">
+          <button onclick="AudioEngine.toggleMute()" class="js-btn-sound w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 flex items-center justify-center shrink-0 transition" title="音效開關">
+            🔊
+          </button>
+          <button onclick="PWAManager.handleInstallClick()" class="js-btn-pwa-install hidden btn-game px-2.5 py-1 min-h-[36px] rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow items-center gap-1 shrink-0 whitespace-nowrap">
+            <span>📲</span><span>安裝</span>
+          </button>
+          <button onclick="UI.openSaveModal()" class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-bold flex items-center justify-center shrink-0 transition" title="存檔管理">
+            💾
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二列（手機）／右側區（平板與桌機）：玩家等級步數、積分與工具列 -->
+      <div class="flex items-center justify-between md:justify-end gap-2 sm:gap-2.5">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-1 md:flex-initial min-w-0">
+          <div class="flex items-center gap-1.5 sm:gap-2 bg-amber-50 border-2 border-amber-300 rounded-2xl px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-sm flex-1 md:flex-initial justify-between md:justify-start min-w-0" title="每前進 10 步升 1 級">
+            <span class="bg-amber-500 text-white text-[11px] sm:text-sm font-black px-2 py-0.5 rounded-xl shrink-0" id="nav-level">Lv.1</span>
+            <div class="text-[11px] sm:text-xs leading-snug flex items-center gap-2 md:block truncate">
+              <div class="font-bold text-amber-900">步數：<span id="nav-steps">0</span></div>
+              <div class="text-[10px] sm:text-[11px] text-amber-700 font-medium">差 <span id="nav-next-lv">10</span> 步升級</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 sm:gap-1.5 bg-sky-50 border-2 border-sky-300 rounded-2xl px-2.5 sm:px-3 py-1 sm:py-1.5 shadow-sm shrink-0">
+            <span class="text-sm sm:text-lg">⭐</span>
+            <span class="text-xs sm:text-sm font-black text-sky-900" id="nav-score">0</span>
+          </div>
+        </div>
+
+        <!-- 平板與桌機版工具按鈕 -->
+        <div class="hidden md:flex items-center gap-1.5 shrink-0">
+          <button id="btn-sound" onclick="AudioEngine.toggleMute()" class="js-btn-sound w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 flex items-center justify-center transition" title="音效開關">
+            🔊
+          </button>
+          <button id="btn-pwa-install" onclick="PWAManager.handleInstallClick()" class="js-btn-pwa-install hidden btn-game px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold shadow items-center gap-1.5 h-auto">
+            <span>📲</span><span class="hidden lg:inline">安裝到桌面/手機</span><span class="lg:hidden">安裝</span>
+          </button>
+          <span id="nav-save-status" class="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold" title="每過一關自動儲存進度">
+            ☁️ 自動存檔
+          </span>
+          <button onclick="UI.openSaveModal()" class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-bold flex items-center justify-center transition" title="存檔管理">
+            💾
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main id="app-main" class="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-5 pb-8 sm:pb-10 min-h-[calc(100dvh-104px)]">
+    <!-- 由 JS 動態渲染 -->
+  </main>
+
+  <!-- 煙火慶祝 Canvas -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 hidden"></canvas>
+
+  <!-- 通用 Modal 容器（支援手機與平板橫向捲動不裁切） -->
+  <div id="modal-overlay" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div id="modal-content" class="bg-white rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-7 shadow-2xl border-4 border-sky-200 animate-pop relative my-auto">
+      <!-- 動態填入 -->
+    </div>
+  </div>
+
+  <!-- 浮動 Toast 提示 -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden">
+    <div id="toast-msg" class="bg-slate-800 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-xl flex items-center gap-2"></div>
+  </div>
+
+  <!-- 雲端自動存檔模組（若環境未提供 Firebase 設定則自動安全退回本地 localStorage） -->
+  <script type="module" src="js/cloud-storage.js"></script>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

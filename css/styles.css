@@ -1,0 +1,265 @@
+:root {
+  --font-main: 'Noto Sans TC', 'Fredoka', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+body {
+  font-family: var(--font-main);
+  background: linear-gradient(180deg, #e0f2fe 0%, #f0fdf4 50%, #fefce8 100%);
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+button, a {
+  touch-action: manipulation;
+}
+
+/* 手機與平板安全區域與獨立捲動區優化 */
+.safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+}
+.map-scroll-area {
+  height: 56dvh;
+  min-height: 340px;
+  max-height: 680px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+@media (min-width: 640px) {
+  .map-scroll-area {
+    height: 62dvh;
+    min-height: 420px;
+    max-height: 760px;
+  }
+}
+@media (min-width: 1024px) {
+  .map-scroll-area {
+    height: 65dvh;
+    max-height: 820px;
+  }
+}
+
+/* 3D 遊戲按鈕風格 */
+.btn-game {
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+}
+.btn-game:active:not(:disabled) {
+  transform: translateY(3px);
+}
+.btn-3d-blue {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow: 0 5px 0 #0369a1, 0 8px 15px rgba(2, 132, 199, 0.3);
+}
+.btn-3d-blue:active:not(:disabled) {
+  box-shadow: 0 2px 0 #0369a1, 0 3px 6px rgba(2, 132, 199, 0.3);
+}
+.btn-3d-green {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  box-shadow: 0 5px 0 #15803d, 0 8px 15px rgba(22, 163, 74, 0.3);
+}
+.btn-3d-green:active:not(:disabled) {
+  box-shadow: 0 2px 0 #15803d, 0 3px 6px rgba(22, 163, 74, 0.3);
+}
+.btn-3d-amber {
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+  box-shadow: 0 5px 0 #b45309, 0 8px 15px rgba(217, 119, 6, 0.3);
+}
+.btn-3d-amber:active:not(:disabled) {
+  box-shadow: 0 2px 0 #b45309, 0 3px 6px rgba(217, 119, 6, 0.3);
+}
+.btn-3d-rose {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+  box-shadow: 0 5px 0 #be123c, 0 8px 15px rgba(225, 29, 72, 0.3);
+}
+.btn-3d-rose:active:not(:disabled) {
+  box-shadow: 0 2px 0 #be123c, 0 3px 6px rgba(225, 29, 72, 0.3);
+}
+.btn-3d-purple {
+  background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
+  box-shadow: 0 5px 0 #5b21b6, 0 8px 15px rgba(124, 58, 237, 0.3);
+}
+.btn-3d-purple:active:not(:disabled) {
+  box-shadow: 0 2px 0 #5b21b6, 0 3px 6px rgba(124, 58, 237, 0.3);
+}
+
+/* 動畫效果 */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+.animate-float {
+  animation: floatSlow 2.6s ease-in-out infinite;
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+  70% { transform: scale(1.04); box-shadow: 0 0 0 14px rgba(245, 158, 11, 0); }
+  100% { transform: scale(0.94); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+.node-current-pulse {
+  animation: pulseRing 1.8s infinite;
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.78); opacity: 0; }
+  75% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.animate-pop {
+  animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.animate-shake {
+  animation: shake 0.35s ease-in-out;
+}
+
+/* 可愛冒險角色動畫 */
+@keyframes charIdle {
+  0%, 100% { transform: translateY(0px) scaleY(1) scaleX(1); }
+  50% { transform: translateY(-6px) scaleY(1.04) scaleX(0.97); }
+}
+.char-idle {
+  animation: charIdle 1.8s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+@keyframes charCheer {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-20px) scale(1.12) rotate(-6deg); }
+  50% { transform: translateY(0) scale(0.95); }
+  75% { transform: translateY(-14px) scale(1.08) rotate(6deg); }
+  100% { transform: translateY(0) scale(1); }
+}
+.char-cheer {
+  animation: charCheer 0.75s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: bottom center;
+}
+
+@keyframes rippleBurst {
+  0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+}
+.node-ripple {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72px;
+  height: 72px;
+  border-radius: 9999px;
+  border: 4px solid #f59e0b;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.45) 0%, rgba(251, 191, 36, 0) 70%);
+  pointer-events: none;
+  animation: rippleBurst 0.9s ease-out forwards;
+  z-index: 5;
+}
+
+@keyframes starSparkle {
+  0% { transform: translate(-50%, -50%) scale(0.4) rotate(0deg); opacity: 1; }
+  100% { transform: translate(-50%, calc(-50% - 26px)) scale(1.25) rotate(120deg); opacity: 0; }
+}
+.map-sparkle {
+  position: absolute;
+  pointer-events: none;
+  font-size: 16px;
+  z-index: 25;
+  animation: starSparkle 0.65s ease-out forwards;
+}
+
+/* 上下學期地圖背景 */
+.map-bg-sem1 {
+  background: radial-gradient(circle at 20% 10%, rgba(186, 230, 253, 0.78), transparent 34%),
+              radial-gradient(circle at 82% 38%, rgba(187, 247, 208, 0.78), transparent 38%),
+              radial-gradient(circle at 24% 82%, rgba(254, 240, 138, 0.72), transparent 36%),
+              linear-gradient(180deg, #dcfce7 0%, #ecfccb 50%, #fef9c3 100%);
+}
+.map-bg-sem2 {
+  background: radial-gradient(circle at 22% 12%, rgba(254, 215, 170, 0.78), transparent 34%),
+              radial-gradient(circle at 80% 42%, rgba(251, 207, 232, 0.75), transparent 38%),
+              radial-gradient(circle at 20% 84%, rgba(221, 214, 254, 0.75), transparent 36%),
+              linear-gradient(180deg, #ffedd5 0%, #fce7f3 52%, #e0e7ff 100%);
+}
+
+/* 自訂捲軸 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(14, 165, 233, 0.4);
+  border-radius: 999px;
+}
+
+/* =====================================================================
+   全站國字右側直式注音符號系統（符合台灣國小課本標準）
+   ===================================================================== */
+.zy-char {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.68;
+  margin: 0 0.03em;
+  pointer-events: none;
+}
+.zy-han {
+  display: inline-block;
+  line-height: 1.15;
+}
+.zy-bpmf-box {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.05em;
+  font-size: max(8.5px, 0.39em);
+  line-height: 1;
+  font-weight: 700;
+  font-family: 'Noto Sans TC', 'BiauKai', 'DFKai-SB', sans-serif;
+  color: inherit;
+  opacity: 0.92;
+  user-select: none;
+}
+@media (min-width: 640px) {
+  .zy-char {
+    line-height: 1.72;
+    margin: 0 0.04em;
+  }
+  .zy-bpmf-box {
+    font-size: max(9px, 0.4em);
+    margin-left: 0.06em;
+  }
+}
+.zy-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 0.96;
+}
+.zy-dot {
+  display: block;
+  font-size: 0.85em;
+  line-height: 0.55;
+  margin-bottom: 0.08em;
+}
+.zy-sym {
+  display: block;
+  line-height: 0.96;
+}
+.zy-tone {
+  display: inline-block;
+  margin-left: 0.02em;
+  font-size: 0.95em;
+  line-height: 1;
+  align-self: center;
+}
