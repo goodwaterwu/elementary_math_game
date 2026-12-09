@@ -557,7 +557,7 @@ const PWAManager = {
 /*************************************************************************
  * 4. 台灣國小 115 學年度 1～6 年級康軒版數學課程資料
  *    一～六年級全面採用康軒版
- *    每學期 15 關主線 + 每 5 關 1 綜合挑戰 = 18 關（每學年 36 關）
+ *    每單元切分為 2 關（每關 10 題），每學期 30 關主線 + 每 5 關 1 綜合挑戰 = 36 關（每學年 72 關）
  *************************************************************************/
 const GRADE_META = [
   { grade: 1, name: '一年級', publisher: '康軒版', subtitle: '啟程數字森林', icon: '🌱', color: 'from-emerald-400 to-teal-500', border: 'border-emerald-300', badgeBg: 'bg-emerald-100 text-emerald-800' },
@@ -787,7 +787,9 @@ const RAW_LESSONS = {
   }
 };
 
-// 建立完整關卡表（每 5 關插入 1 綜合挑戰關卡，每學期 18 關，共 36 關）
+// 建立完整關卡表（每單元切分為上、下 2 關，每關 10 題；每 5 關插入 1 綜合挑戰關卡，每學期 36 關，共 72 關）
+const STAGES_PER_SEMESTER = 36;
+const STAGES_PER_GRADE = STAGES_PER_SEMESTER * 2;
 const CURRICULUM = {};
 for (let g = 1; g <= 6; g++) {
   const stages = [];
@@ -799,28 +801,30 @@ for (let g = 1; g <= 6; g++) {
     const recentTopics = [];
 
     for (let i = 0; i < list.length; i++) {
-      normalCount++;
       const item = list[i];
-      recentTopics.push(item.topic);
-      stages.push({
-        index: stages.length,
-        semester: sem,
-        isChallenge: false,
-        label: `${semPrefix}第 ${normalCount} 關`,
-        title: item.title,
-        topics: [item.topic]
-      });
-
-      if (normalCount % 5 === 0) {
-        challengeCount++;
+      for (let part = 1; part <= 2; part++) {
+        normalCount++;
+        recentTopics.push(item.topic);
         stages.push({
           index: stages.length,
           semester: sem,
-          isChallenge: true,
-          label: `${semPrefix}綜合挑戰 ${challengeCount}`,
-          title: `第 ${normalCount - 4}～${normalCount} 關綜合挑戰賽`,
-          topics: recentTopics.slice(-5)
+          isChallenge: false,
+          label: `${semPrefix}第 ${normalCount} 關`,
+          title: `${item.title}（${part === 1 ? '基礎篇' : '進階篇'}）`,
+          topics: [item.topic]
         });
+
+        if (normalCount % 5 === 0) {
+          challengeCount++;
+          stages.push({
+            index: stages.length,
+            semester: sem,
+            isChallenge: true,
+            label: `${semPrefix}綜合挑戰 ${challengeCount}`,
+            title: `第 ${normalCount - 4}～${normalCount} 關綜合挑戰賽`,
+            topics: Array.from(new Set(recentTopics.slice(-5)))
+          });
+        }
       }
     }
   }
@@ -884,20 +888,27 @@ function generateQuestionByTopic(topic) {
   const r = MathUtil.randInt.bind(MathUtil);
   const pick = MathUtil.pick.bind(MathUtil);
 
-  const mk = (text, answer, options, explanation, key) => ({
+  const mk = (text, answer, options, explanation, key, tag = '') => ({
     key: key || `${topic}|${text}|${answer}`,
     text,
     answer: String(answer),
     options: MathUtil.shuffle(Array.from(new Set(options.map(String)))),
-    explanation
+    explanation,
+    tag
   });
 
-  const mkNum = (text, ans, explanation, step = 1, unit = '', key = '') => {
+  const mkNum = (text, ans, explanation, step = 1, unit = '', key = '', tag = '') => {
     const rawOpts = MathUtil.makeNumOptions(ans, step);
     const opts = unit ? rawOpts.map(v => `${v} ${unit}`) : rawOpts;
     const ansStr = unit ? `${ans} ${unit}` : String(ans);
-    return mk(text, ansStr, opts, explanation, key || `${topic}|${text}`);
+    return mk(text, ansStr, opts, explanation, key || `${topic}|${text}`, tag);
   };
+
+  // 約 35% 機率優先出「陷阱題」或「生活應用題」（涵蓋 1～6 年級核心單元）
+  if (Math.random() < 0.35) {
+    const special = generateSpecialQuestionByTopic(topic, r, pick, mk, mkNum);
+    if (special) return special;
+  }
 
   switch (topic) {
     // ==================== 一年級 ====================
@@ -2082,9 +2093,458 @@ function generateQuestionByTopic(topic) {
   }
 }
 
-// 為指定關卡產生 20 題不重複題目（若上次失敗，必含錯題且其餘題目不與上次重複）
+/**
+ * Generate a grade-aligned trick question ('trick') or word problem ('word')
+ * for supported topics across Grades 1-6 (115th academic year Kang Hsuan).
+ *
+ * @param {string} topic Topic identifier.
+ * @param {Function} r Random integer helper (min, max).
+ * @param {Function} pick Random array element picker.
+ * @param {Function} mk Generic question builder.
+ * @param {Function} mkNum Numeric-option question builder.
+ * @returns {Object|null} Question object if a special template exists, else null.
+ */
+function generateSpecialQuestionByTopic(topic, r, pick, mk, mkNum) {
+  switch (topic) {
+    // ==================== 一年級陷阱題與應用題 ====================
+    case 'g1_order10': {
+      if (Math.random() < 0.5) {
+        const pos = r(3, 10);
+        return mk(
+          `排隊買冰淇淋，小明排在第 ${pos} 個，請問他「前面」有幾個人？`,
+          `${pos - 1} 人`,
+          [`${pos - 1} 人`, `${pos} 人`, `${pos + 1} 人`, `${Math.max(0, pos - 2)} 人`],
+          `小心陷阱！排在第 ${pos} 個包含小明自己，所以他前面有 ${pos} - 1 = ${pos - 1} 個人。`,
+          '',
+          'trick'
+        );
+      }
+      const front = r(2, 5), back = r(2, 5);
+      const total = front + back + 1;
+      return mk(
+        `小朋友排隊，小美前面有 ${front} 人，後面有 ${back} 人，這排「全部」有幾人？`,
+        `${total} 人`,
+        [`${total} 人`, `${front + back} 人`, `${total + 1} 人`, `${front + back - 1} 人`],
+        `小心陷阱！別忘記加上小美自己：${front} + ${back} + 1 = ${total} 人。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g1_add10':
+    case 'g1_add10_word': {
+      const a = r(3, 9);
+      return mkNum(
+        `盤子裡原本有 ${a} 顆草莓，媽媽又放進 0 顆，現在盤子裡共有幾顆草莓？`,
+        a,
+        `任何數加 0 都還是原來的數：${a} + 0 = ${a} 顆。`,
+        1, '顆', '', 'trick'
+      );
+    }
+    case 'g1_sub10':
+    case 'g1_sub10_word': {
+      const a = r(4, 9), diff = r(1, 3);
+      return mkNum(
+        `哥哥有 ${a} 顆彈珠，妹妹比哥哥少 ${diff} 顆，妹妹有幾顆彈珠？`,
+        a - diff,
+        `妹妹比較少，用減法：${a} - ${diff} = ${a - diff} 顆。`,
+        1, '顆', '', 'word'
+      );
+    }
+    case 'g1_add20':
+    case 'g1_sub20':
+    case 'g1_addsub20_mix': {
+      if (Math.random() < 0.5) {
+        const fromFront = r(4, 9), fromBack = r(4, 9);
+        const total = fromFront + fromBack - 1;
+        return mk(
+          `排隊領點心，從前面數小華是第 ${fromFront} 個，從後面數小華是第 ${fromBack} 個，這排共有幾人？`,
+          `${total} 人`,
+          [`${total} 人`, `${fromFront + fromBack} 人`, `${total + 2} 人`, `${total - 1} 人`],
+          `小心陷阱！小華被重複數了 2 次，要扣掉 1：${fromFront} + ${fromBack} - 1 = ${total} 人。`,
+          '',
+          'trick'
+        );
+      }
+      const start = r(8, 15), off = r(2, 6), on = r(2, 6);
+      return mkNum(
+        `公車上原本有 ${start} 人，到站後下車 ${off} 人，又上車 ${on} 人，現在車上有幾人？`,
+        start - off + on,
+        `先減下車再加車上：${start} - ${off} + ${on} = ${start - off + on} 人。`,
+        1, '人', '', 'word'
+      );
+    }
+    case 'g1_money1':
+    case 'g1_money2': {
+      const price = r(2, 8) * 10 + r(1, 9);
+      return mkNum(
+        `一本貼紙賣 ${price} 元，小安付了一張 100 元鈔票，老闆要找回幾元？`,
+        100 - price,
+        `100 - ${price} = ${100 - price} 元。`,
+        1, '元', '', 'word'
+      );
+    }
+    case 'g1_calendar': {
+      const d = r(5, 22);
+      return mk(
+        `今天是 5 月 ${d} 日，請問「後天」是 5 月幾日？`,
+        `5 月 ${d + 2} 日`,
+        [`5 月 ${d + 2} 日`, `5 月 ${d + 1} 日`, `5 月 ${d + 3} 日`, `5 月 ${d - 1} 日`],
+        `小心陷阱！明天是 ${d + 1} 日，後天要再加 1 天，是 5 月 ${d + 2} 日。`,
+        '',
+        'trick'
+      );
+    }
+
+    // ==================== 二年級陷阱題與應用題 ====================
+    case 'g2_add2d':
+    case 'g2_sub2d':
+    case 'g2_addsub_rel': {
+      if (Math.random() < 0.5) {
+        const price = r(25, 65), diff = r(10, 25);
+        return mkNum(
+          `文具店的鉛筆盒賣 ${price} 元，比水壺「便宜」${diff} 元，請問一個水壺賣幾元？`,
+          price + diff,
+          `小心陷阱！鉛筆盒比水壺便宜，代表水壺比較貴，要用加法：${price} + ${diff} = ${price + diff} 元。`,
+          1, '元', '', 'trick'
+        );
+      }
+      const a = r(30, 60), b = r(10, 25);
+      return mkNum(
+        `小美原本要算「${a} - ${b}」，結果不小心看錯算成「${a} + ${b}」，算出的答案比正確答案多了多少？`,
+        b * 2,
+        `小心陷阱！少減了 ${b} 又多加了 ${b}，總共多了 ${b} + ${b} = ${b * 2}。`,
+        1, '', '', 'trick'
+      );
+    }
+    case 'g2_cm':
+    case 'g2_m_cm':
+    case 'g2_m_cm_calc': {
+      const s = r(2, 6), len = r(4, 11);
+      const e = s + len;
+      return mk(
+        `用斷掉的尺量橡皮擦，起點對齊刻度 ${s} 公分，終點對齊刻度 ${e} 公分，橡皮擦長幾公分？`,
+        `${len} 公分`,
+        [`${len} 公分`, `${e} 公分`, `${len + 1} 公分`, `${e + s} 公分`],
+        `小心陷阱！不是從 0 開始量，要把終點減起點：${e} - ${s} = ${len} 公分。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g2_mul_25':
+    case 'g2_mul_48':
+    case 'g2_mul_36':
+    case 'g2_mul_79':
+    case 'g2_mul_all': {
+      const frogs = r(2, 7);
+      const legs = frogs * 4 + 2;
+      return mk(
+        `池塘邊有 ${frogs} 隻青蛙（每隻 4 條腿）和 1 隻小鴨（2 條腿），牠們全部共有幾條腿？`,
+        `${legs} 條`,
+        [`${legs} 條`, `${frogs * 4} 條`, `${(frogs + 1) * 4} 條`, `${frogs * 4 + 6} 條`],
+        `小心陷阱！小鴨只有 2 條腿，不是 4 條：${frogs} × 4 + 2 = ${legs} 條。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g2_mul_1010': {
+      const a = r(4, 9), b = r(2, 8);
+      return mk(
+        `算算看：${a} × 0 + ${b} = ？`,
+        String(b),
+        [String(b), String(a + b), '0', String(a * b)],
+        `小心陷阱！任何數乘以 0 都是 0，所以 0 + ${b} = ${b}。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g2_ymd': {
+      return mk(
+        `一年之中，共有幾個「大月」（有 31 天的月份）？`,
+        `7 個`,
+        [`7 個`, `6 個`, `5 個`, `8 個`],
+        `大月有 1、3、5、7、8、10、12 月，共有 7 個（7 月和 8 月都是大月喔！）。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g2_frac_unit':
+    case 'g2_frac_cmp': {
+      const a = r(3, 6), b = r(a + 2, 10);
+      return mk(
+        `同一個大披薩，小明吃了 1/${a} 個，小華吃了 1/${b} 個，請問誰吃得比較多？`,
+        `小明`,
+        [`小明`, `小華`, `一樣多`, `無法比較`],
+        `小心陷阱！平分的份數越少，每一份就越大，所以 1/${a} > 1/${b}，小明吃得比較多。`,
+        '',
+        'trick'
+      );
+    }
+
+    // ==================== 三年級陷阱題與應用題 ====================
+    case 'g3_mm': {
+      const cm = r(2, 9), mm = r(3, 9);
+      const ans = cm * 10 + mm;
+      return mk(
+        `把長 ${cm} 公分和長 ${mm} 毫米的兩條紙條接在一起（不重疊），總長是多少毫米？`,
+        `${ans} 毫米`,
+        [`${ans} 毫米`, `${cm + mm} 毫米`, `${cm * 100 + mm} 毫米`, `${ans + 10} 毫米`],
+        `小心單位不同！${cm} 公分 = ${cm * 10} 毫米，${cm * 10} + ${mm} = ${ans} 毫米。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g3_div_rem': {
+      const b = r(4, 8), q = r(4, 9), rem = r(1, b - 1);
+      const total = b * q + rem;
+      return mk(
+        `有 ${total} 顆蘋果，每 ${b} 顆裝成 1 袋，如果要「全部裝完」，最少需要幾個袋子？`,
+        `${q + 1} 個`,
+        [`${q + 1} 個`, `${q} 個`, `${q + 2} 個`, `${q - 1} 個`],
+        `小心陷阱！${total} ÷ ${b} = ${q} 袋...餘 ${rem} 顆，剩下的 ${rem} 顆也要再裝 1 袋，所以共需 ${q + 1} 個袋子。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g3_l_ml':
+    case 'g3_cap_calc': {
+      const l = r(1, 5), ml = r(2, 9) * 10;
+      const ans = l * 1000 + ml;
+      return mk(
+        `${l} 公升 ${ml} 毫升等於多少毫升？`,
+        `${ans} 毫升`,
+        [`${ans} 毫升`, `${l * 100 + ml} 毫升`, `${l * 1000 + ml * 10} 毫升`, `${l * 1000 + ml * 100} 毫升`],
+        `小心補零！1 公升 = 1000 毫升，${l} 公升 ${ml} 毫升 = ${l * 1000} + ${ml} = ${ans} 毫升。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g3_kg_g':
+    case 'g3_weight_calc': {
+      if (Math.random() < 0.5) {
+        return mk(
+          `1 公斤的鐵塊和 1000 公克的棉花，哪一個比較重？`,
+          `一樣重`,
+          [`一樣重`, `1 公斤的鐵塊`, `1000 公克的棉花`, `無法比較`],
+          `小心陷阱！1 公斤 = 1000 公克，兩者重量完全一樣重。`,
+          '',
+          'trick'
+        );
+      }
+      const bottle = r(120, 250), water = r(350, 650);
+      return mkNum(
+        `一個空水壺重 ${bottle} 公克，裝滿水後共重 ${bottle + water} 公克，請問裡面的水重多少公克？`,
+        water,
+        `總重減去空瓶重：${bottle + water} - ${bottle} = ${water} 公克。`,
+        10, '公克', '', 'word'
+      );
+    }
+    case 'g3_circle': {
+      const rad = r(4, 15), dia = rad * 2;
+      return mk(
+        `有一個圓的「直徑」是 ${dia} 公分，請問它的「半徑」是多少公分？`,
+        `${rad} 公分`,
+        [`${rad} 公分`, `${dia * 2} 公分`, `${dia} 公分`, `${rad + 2} 公分`],
+        `小心看清楚題目問的是半徑！半徑 = 直徑 ÷ 2 = ${dia} ÷ 2 = ${rad} 公分。`,
+        '',
+        'trick'
+      );
+    }
+
+    // ==================== 四年級陷阱題與應用題 ====================
+    case 'g4_km_m': {
+      const km = r(2, 8), m = r(3, 9) * 10;
+      const ans = km * 1000 + m;
+      return mk(
+        `${km} 公里 ${m} 公尺等於多少公尺？`,
+        `${ans} 公尺`,
+        [`${ans} 公尺`, `${km * 100 + m} 公尺`, `${km * 1000 + m * 10} 公尺`, `${km + m} 公尺`],
+        `小心補零！1 公里 = 1000 公尺，${km} 公里 ${m} 公尺 = ${km * 1000} + ${m} = ${ans} 公尺。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g4_order_ops':
+    case 'g4_order_paren': {
+      const a = r(10, 30), b = r(3, 8), c = r(2, 6);
+      const ans = a + b * c;
+      const wrong = (a + b) * c;
+      return mk(
+        `計算：${a} + ${b} × ${c} = ？`,
+        String(ans),
+        [String(ans), String(wrong), String(a + b + c), String(ans + c)],
+        `小心陷阱！四則運算要「先乘除，後加減」：先算 ${b} × ${c} = ${b * c}，再算 ${a} + ${b * c} = ${ans}。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g4_round_ud':
+    case 'g4_round_45': {
+      const tens = r(3, 9) * 10;
+      const maxVal = tens + 4;
+      return mk(
+        `有一個整數，用「四捨五入法」取概數到十位後是 ${tens}，請問這個整數「最大」可能是多少？`,
+        String(maxVal),
+        [String(maxVal), String(tens + 5), String(tens + 9), String(tens - 1)],
+        `小心陷阱！個位數要「捨去」最大只能是 4（如果是 5 就會進位成 ${tens + 10}），所以最大是 ${maxVal}。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g4_perim_rect':
+    case 'g4_area_rect': {
+      const k = pick([2, 3]);
+      return mk(
+        `把一個正方形的邊長變成原來的 ${k} 倍，它的「面積」會變成原來的幾倍？`,
+        `${k * k} 倍`,
+        [`${k * k} 倍`, `${k} 倍`, `${k * k + 2} 倍`, `${k * k * k} 倍`],
+        `小心陷阱！正方形面積 = 邊長 × 邊長，邊長變 ${k} 倍，面積會變 ${k} × ${k} = ${k * k} 倍。`,
+        '',
+        'trick'
+      );
+    }
+
+    // ==================== 五年級陷阱題與應用題 ====================
+    case 'g5_gcd': {
+      const g = pick([4, 6, 8, 12]);
+      const a = g * 2, b = g * 3;
+      return mkNum(
+        `老師把 ${a} 顆蘋果和 ${b} 顆橘子平分給小朋友，每個人分到的蘋果一樣多、橘子也一樣多，最多可以分給幾位小朋友？`,
+        g,
+        `求 ${a} 和 ${b} 的最大公因數，結果是 ${g} 位小朋友。`,
+        1, '位', '', 'word'
+      );
+    }
+    case 'g5_lcm': {
+      const [a, b] = pick([[4, 6], [6, 8], [6, 9], [8, 12], [5, 6]]);
+      const ans = MathUtil.lcm(a, b);
+      return mkNum(
+        `小明每 ${a} 天去圖書館一次，小華每 ${b} 天去一次，今天兩人一起去圖書館，最快幾天後會再一起去？`,
+        ans,
+        `求 ${a} 和 ${b} 的最小公倍數，最快 ${ans} 天後會再一起去。`,
+        1, '天', '', 'word'
+      );
+    }
+    case 'g5_tri_angle': {
+      const a = r(3, 6), b = r(3, 6), badC = a + b;
+      return mk(
+        `下列哪一組長度的吸管「不能」圍成一個三角形？`,
+        `${a}cm、${b}cm、${badC}cm`,
+        [
+          `${a}cm、${b}cm、${badC}cm`,
+          `${a}cm、${b}cm、${badC - 1}cm`,
+          `${a + 1}cm、${b + 1}cm、${badC}cm`,
+          `${a + 2}cm、${b + 2}cm、${badC}cm`
+        ],
+        `小心三角形邊長性質！任意兩邊之和必須「大於」第三邊，${a} + ${b} = ${badC} 並沒有大於第三邊，所以圍不成三角形。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g5_area_tri': {
+      const base = r(4, 12) * 2, h = r(3, 10);
+      const area = (base * h) / 2;
+      return mk(
+        `一個三角形的底是 ${base} 公分、高是 ${h} 公分，面積是多少平方公分？`,
+        `${area} 平方公分`,
+        [`${area} 平方公分`, `${base * h} 平方公分`, `${area + base} 平方公分`, `${base + h} 平方公分`],
+        `別忘記三角形面積要除以 2！${base} × ${h} ÷ 2 = ${area} 平方公分。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g5_percent_intro':
+    case 'g5_percent_app': {
+      if (Math.random() < 0.5) {
+        return mk(
+          `一件外套先「漲價 10%」，隔天再「降價 10%」，請問最後的價錢和原價相比如何？`,
+          `比原價便宜`,
+          [`比原價便宜`, `和原價一樣`, `比原價貴`, `無法判斷`],
+          `小心陷阱！假設原價 100 元，漲 10% 變 110 元，再降 10% 是 110 × 0.9 = 99 元，比原價便宜！`,
+          '',
+          'trick'
+        );
+      }
+      const orig = r(4, 12) * 100;
+      const off = orig * 0.2;
+      return mk(
+        `一雙球鞋原價 ${orig} 元，週年慶「打八折」，請問「便宜了」多少元？`,
+        `${off} 元`,
+        [`${off} 元`, `${orig - off} 元`, `${orig * 0.3} 元`, `${orig * 0.1} 元`],
+        `小心題目問的是「便宜了」多少元！打八折是付 80%，便宜了 20%，${orig} × 0.2 = ${off} 元。`,
+        '',
+        'trick'
+      );
+    }
+
+    // ==================== 六年級陷阱題與應用題 ====================
+    case 'g6_prime': {
+      return mk(
+        `關於質數與合數，請問「最小的質數」是哪一個數？`,
+        `2`,
+        [`2`, `1`, `3`, `0`],
+        `小心陷阱！1 既不是質數也不是合數，最小的質數是 2（也是唯一的偶數質數）。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g6_interval': {
+      const gap = pick([5, 10, 20]), segs = r(5, 12);
+      const len = gap * segs;
+      const both = Math.random() < 0.5;
+      const ans = both ? segs + 1 : segs - 1;
+      const modeText = both ? '兩端都種' : '兩端都不種';
+      return mk(
+        `在長 ${len} 公尺的馬路一旁種樹，每隔 ${gap} 公尺種 1 棵，如果「${modeText}」，共種了幾棵樹？`,
+        `${ans} 棵`,
+        [`${ans} 棵`, `${segs} 棵`, `${both ? segs - 1 : segs + 1} 棵`, `${segs + 2} 棵`],
+        `小心植樹問題！間隔數 = ${len} ÷ ${gap} = ${segs}，${modeText}要 ${both ? '加 1' : '減 1'}，共 ${ans} 棵。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g6_sector_perim': {
+      const rad = pick([5, 10, 20]);
+      const arc = MathUtil.round2(rad * 3.14);
+      const total = MathUtil.round2(arc + rad * 2);
+      return mk(
+        `一個半徑 ${rad} 公分的「半圓」，它的「周長」大約是多少公分？（圓周率用 3.14）`,
+        `${total} 公分`,
+        [`${total} 公分`, `${arc} 公分`, `${MathUtil.round2(rad * 2 * 3.14)} 公分`, `${MathUtil.round2(arc + rad)} 公分`],
+        `小心陷阱！半圓周長 = 圓周長的一半 + 一條直徑 = ${arc} + ${rad * 2} = ${total} 公分。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g6_speed_app': {
+      // 上山 2 km/h、下山 6 km/h -> 調和平均 3 km/h (非 4 km/h)
+      const [v1, v2, avg] = pick([[2, 6, 3], [3, 6, 4], [4, 12, 6], [6, 12, 8]]);
+      return mk(
+        `登山步道單程長 12 公里，上山時速 ${v1} 公里，原路下山時速 ${v2} 公里，請問往返的「平均時速」是多少公里？`,
+        `${avg} 公里/時`,
+        [`${avg} 公里/時`, `${(v1 + v2) / 2} 公里/時`, `${v1 + v2} 公里/時`, `${avg - 1} 公里/時`],
+        `小心陷阱！平均速率不能直接把兩個速率相加除以 2，必須用「總距離 ÷ 總時間」= 24 ÷ (${12 / v1} + ${12 / v2}) = ${avg} 公里/時。`,
+        '',
+        'trick'
+      );
+    }
+    case 'g6_base_sum': {
+      const mult = r(2, 5), base = r(30, 80) * 10;
+      const sum = base * (mult + 1);
+      return mkNum(
+        `哥哥的存款是弟弟的 ${mult} 倍，兩人共有 ${sum} 元，請問弟弟有多少元？`,
+        base,
+        `小心陷阱！弟弟是 1 份，哥哥是 ${mult} 份，兩人共有 ${mult + 1} 份：${sum} ÷ (${mult} + 1) = ${base} 元。`,
+        10, '元', '', 'word'
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+// 為指定關卡產生 10 題不重複題目（若上次失敗，必含錯題且其餘題目不與上次重複）
 function buildStageQuestions(grade, node, retryRecord) {
-  const TARGET = 20;
+  const TARGET = 10;
   const questions = [];
   const usedKeys = new Set();
   const prevKeys = new Set(retryRecord && retryRecord.prevKeys ? retryRecord.prevKeys : []);
@@ -2146,8 +2606,8 @@ const State = {
     for (let g = 1; g <= 6; g++) {
       grades[g] = {
         unlockedIndex: 0,      // 相容舊欄位
-        sem1Unlocked: 0,       // 上學期最新解鎖關卡索引 (0~17)
-        sem2Unlocked: 18,      // 下學期最新解鎖關卡索引 (18~35)，預設直接解鎖下學期第 1 關！
+        sem1Unlocked: 0,       // 上學期最新解鎖關卡索引 (0~35)
+        sem2Unlocked: STAGES_PER_SEMESTER,      // 下學期最新解鎖關卡索引 (36~71)，預設直接解鎖下學期第 1 關！
         cleared: {},           // { stageIdx: { stars, bestScore, clearCount } }
         retries: {}            // { stageIdx: { failedQuestions, prevKeys } }
       };
@@ -2169,10 +2629,10 @@ const State = {
       if (src) {
         def.grades[g].cleared = src.cleared || {};
         def.grades[g].retries = src.retries || {};
-        const s1 = typeof src.sem1Unlocked === 'number' ? src.sem1Unlocked : Math.min(17, Number(src.unlockedIndex) || 0);
-        const s2 = typeof src.sem2Unlocked === 'number' ? Math.max(18, src.sem2Unlocked) : Math.max(18, Number(src.unlockedIndex) || 18);
-        def.grades[g].sem1Unlocked = Math.min(17, Math.max(0, s1));
-        def.grades[g].sem2Unlocked = Math.min(35, Math.max(18, s2));
+        const s1 = typeof src.sem1Unlocked === 'number' ? src.sem1Unlocked : Math.min(STAGES_PER_SEMESTER - 1, Number(src.unlockedIndex) || 0);
+        const s2 = typeof src.sem2Unlocked === 'number' ? Math.max(STAGES_PER_SEMESTER, src.sem2Unlocked) : Math.max(STAGES_PER_SEMESTER, Number(src.unlockedIndex) || STAGES_PER_SEMESTER);
+        def.grades[g].sem1Unlocked = Math.min(STAGES_PER_SEMESTER - 1, Math.max(0, s1));
+        def.grades[g].sem2Unlocked = Math.min(STAGES_PER_GRADE - 1, Math.max(STAGES_PER_SEMESTER, s2));
         def.grades[g].unlockedIndex = Math.max(def.grades[g].sem1Unlocked, def.grades[g].sem2Unlocked);
       }
     }
@@ -2241,7 +2701,7 @@ const State = {
     if (gs && ((gs.cleared && gs.cleared[stageIdx]) || (gs.retries && gs.retries[stageIdx]))) {
       return true;
     }
-    if (stageIdx < 18) {
+    if (stageIdx < STAGES_PER_SEMESTER) {
       return stageIdx <= this.getSemesterUnlockedIndex(grade, 1);
     }
     return stageIdx <= this.getSemesterUnlockedIndex(grade, 2);
@@ -2249,9 +2709,9 @@ const State = {
 
   getSemesterClearedCount(grade, semester) {
     const gs = this.data.grades[grade];
-    const start = semester === 1 ? 0 : 18;
+    const start = semester === 1 ? 0 : STAGES_PER_SEMESTER;
     let count = 0;
-    for (let i = start; i < start + 18; i++) {
+    for (let i = start; i < start + STAGES_PER_SEMESTER; i++) {
       if (gs.cleared[i]) count++;
     }
     return count;
@@ -2540,17 +3000,17 @@ const App = {
       State.data.totalSteps += 1;
       const sem = qz.node.semester;
       if (sem === 1) {
-        if (qz.stageIdx < 17 && gState.sem1Unlocked <= qz.stageIdx) {
+        if (qz.stageIdx < STAGES_PER_SEMESTER - 1 && gState.sem1Unlocked <= qz.stageIdx) {
           gState.sem1Unlocked = qz.stageIdx + 1;
           this.pendingMoveAnim = { grade: qz.grade, semester: 1, fromIdx: qz.stageIdx, toIdx: qz.stageIdx + 1 };
-        } else if (qz.stageIdx === 17) {
+        } else if (qz.stageIdx === STAGES_PER_SEMESTER - 1) {
           justFinishedSem1 = true;
         }
       } else {
-        if (qz.stageIdx < 35 && gState.sem2Unlocked <= qz.stageIdx) {
+        if (qz.stageIdx < STAGES_PER_GRADE - 1 && gState.sem2Unlocked <= qz.stageIdx) {
           gState.sem2Unlocked = qz.stageIdx + 1;
           this.pendingMoveAnim = { grade: qz.grade, semester: 2, fromIdx: qz.stageIdx, toIdx: qz.stageIdx + 1 };
-        } else if (qz.stageIdx === 35) {
+        } else if (qz.stageIdx === STAGES_PER_GRADE - 1) {
           justFinishedSem2 = true;
         }
       }
@@ -2558,7 +3018,7 @@ const App = {
 
     const newLevel = State.getLevel();
     const leveledUp = newLevel > prevLevel;
-    const justFinishedGrade = isFirstClear && State.getGradeClearedCount(qz.grade) === 36;
+    const justFinishedGrade = isFirstClear && State.getGradeClearedCount(qz.grade) === STAGES_PER_GRADE;
 
     State.save();
     UI.updateTopBar();
@@ -2652,7 +3112,7 @@ const UI = {
     let cardsHtml = '';
     GRADE_META.forEach(m => {
       const cleared = State.getGradeClearedCount(m.grade);
-      const progPct = Math.round((cleared / 36) * 100);
+      const progPct = Math.round((cleared / STAGES_PER_GRADE) * 100);
       cardsHtml += `
         <button onclick="App.openSemesterSelect(${m.grade})"
                 class="btn-game text-left bg-white rounded-3xl p-4 sm:p-5 border-4 ${m.border} shadow-md hover:shadow-xl hover:-translate-y-1 transition flex flex-col justify-between gap-3.5 sm:gap-4 h-auto">
@@ -2669,12 +3129,12 @@ const UI = {
                 <p class="text-xs sm:text-sm font-bold text-slate-500 mt-0.5">${m.subtitle}</p>
               </div>
             </div>
-            ${cleared === 36 ? '<span class="text-2xl shrink-0" title="已全破">👑</span>' : ''}
+            ${cleared === STAGES_PER_GRADE ? '<span class="text-2xl shrink-0" title="已全破">👑</span>' : ''}
           </div>
 
           <div class="w-full space-y-1.5">
             <div class="flex items-center justify-between text-xs font-bold text-slate-600">
-              <span>闖關進度：${cleared} / 36 關</span>
+              <span>闖關進度：${cleared} / ${STAGES_PER_GRADE} 關</span>
               <span class="text-sky-700">${progPct}%</span>
             </div>
             <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
@@ -2751,19 +3211,19 @@ const UI = {
                   class="btn-game text-left bg-gradient-to-br from-emerald-50 to-lime-100 rounded-3xl p-5 sm:p-6 border-4 border-emerald-300 shadow-lg hover:shadow-xl hover:-translate-y-1 transition space-y-3.5 sm:space-y-4">
             <div class="flex items-center justify-between">
               <span class="text-3xl sm:text-4xl">🌿</span>
-              <span class="px-2.5 sm:px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black">15 單元 + 3 挑戰</span>
+              <span class="px-2.5 sm:px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black">30 關 + 6 挑戰</span>
             </div>
             <div>
               <h3 class="text-xl sm:text-2xl font-black text-emerald-900">上學期冒險島</h3>
-              <p class="text-xs sm:text-sm font-bold text-emerald-700 mt-1">第 1～18 關（${meta.publisher}上學期順序）</p>
+              <p class="text-xs sm:text-sm font-bold text-emerald-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・${meta.publisher}上學期順序）</p>
             </div>
             <div class="space-y-1.5">
               <div class="flex justify-between text-xs font-black text-emerald-800">
-                <span>已完成 ${s1Cleared} / 18 關</span>
-                <span>${Math.round((s1Cleared / 18) * 100)}%</span>
+                <span>已完成 ${s1Cleared} / ${STAGES_PER_SEMESTER} 關</span>
+                <span>${Math.round((s1Cleared / STAGES_PER_SEMESTER) * 100)}%</span>
               </div>
               <div class="w-full h-3 bg-white/80 rounded-full overflow-hidden border border-emerald-200">
-                <div class="h-full bg-emerald-500 rounded-full" style="width: ${Math.round((s1Cleared / 18) * 100)}%"></div>
+                <div class="h-full bg-emerald-500 rounded-full" style="width: ${Math.round((s1Cleared / STAGES_PER_SEMESTER) * 100)}%"></div>
               </div>
             </div>
             <div class="pt-1">
@@ -2780,15 +3240,15 @@ const UI = {
             </div>
             <div>
               <h3 class="text-xl sm:text-2xl font-black text-rose-900">下學期冒險島</h3>
-              <p class="text-xs sm:text-sm font-bold text-rose-700 mt-1">第 1～18 關（${meta.publisher}下學期順序）</p>
+              <p class="text-xs sm:text-sm font-bold text-rose-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・${meta.publisher}下學期順序）</p>
             </div>
             <div class="space-y-1.5">
               <div class="flex justify-between text-xs font-black text-rose-800">
-                <span>已完成 ${s2Cleared} / 18 關</span>
-                <span>${Math.round((s2Cleared / 18) * 100)}%</span>
+                <span>已完成 ${s2Cleared} / ${STAGES_PER_SEMESTER} 關</span>
+                <span>${Math.round((s2Cleared / STAGES_PER_SEMESTER) * 100)}%</span>
               </div>
               <div class="w-full h-3 bg-white/80 rounded-full overflow-hidden border border-rose-200">
-                <div class="h-full bg-rose-500 rounded-full" style="width: ${Math.round((s2Cleared / 18) * 100)}%"></div>
+                <div class="h-full bg-rose-500 rounded-full" style="width: ${Math.round((s2Cleared / STAGES_PER_SEMESTER) * 100)}%"></div>
               </div>
             </div>
             <div class="pt-1">
@@ -2812,17 +3272,17 @@ const UI = {
     const main = document.getElementById('app-main');
     const meta = GRADE_META.find(m => m.grade === grade);
     const gState = State.data.grades[grade];
-    const startIdx = semester === 1 ? 0 : 18;
-    const semStages = CURRICULUM[grade].slice(startIdx, startIdx + 18);
+    const startIdx = semester === 1 ? 0 : STAGES_PER_SEMESTER;
+    const semStages = CURRICULUM[grade].slice(startIdx, startIdx + STAGES_PER_SEMESTER);
     const latestUnlocked = State.getSemesterUnlockedIndex(grade, semester);
 
     const svgW = 600;
-    const svgH = 95 + 17 * 128 + 115;
+    const svgH = 95 + (STAGES_PER_SEMESTER - 1) * 128 + 115;
 
     // 繪製蜿蜒貝茲路徑
     let pathAll = '';
     let pathCleared = '';
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < STAGES_PER_SEMESTER - 1; i++) {
       const p1 = this.getMapNodeCoords(i);
       const p2 = this.getMapNodeCoords(i + 1);
       const midY = (p1.y + p2.y) / 2;
@@ -2865,10 +3325,16 @@ const UI = {
         nodeStyle = 'bg-gradient-to-b from-sky-300 to-sky-500 border-sky-600 text-white shadow-md';
       }
 
+      const dinoVariant = Math.floor(localIdx / 6) % 3;
+      const challengeBossHtml = node.isChallenge
+        ? `<div class="absolute -top-14 sm:-top-16 left-1/2 -translate-x-1/2 pointer-events-none z-20 ${isCleared ? '' : 'char-idle'}">${this.getChallengeDinoSceneSVG(dinoVariant, isCleared)}</div>`
+        : '';
+
       nodesHtml += `
         <div id="map-node-wrap-${globalIdx}"
              style="left: ${leftPct}%; top: ${pos.y}px; transform: translate(-50%, -50%);"
              class="absolute z-10 flex flex-col items-center">
+          ${challengeBossHtml}
           <button id="map-node-btn-${globalIdx}"
                   onclick="App.handleMapNodeClick(${globalIdx})"
                   title="${isCleared ? '已過關，點擊可重複挑戰' : (isUnlocked ? '點擊開始闖關' : '尚未解鎖')}"
@@ -2973,7 +3439,7 @@ const UI = {
     const isCleared = Boolean(gState.cleared[stageIdx]);
     const hasRetry = Boolean(gState.retries[stageIdx]);
     const clearCount = isCleared ? (gState.cleared[stageIdx].clearCount || 1) : 0;
-    const localNum = (stageIdx % 18) + 1;
+    const localNum = (stageIdx % STAGES_PER_SEMESTER) + 1;
 
     infoEl.innerHTML = `
       <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4">
@@ -3153,6 +3619,8 @@ const UI = {
               <span class="px-2.5 sm:px-3 py-1 rounded-full ${qz.node.isChallenge ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'} text-[11px] sm:text-xs font-black">
                 ${qz.node.isChallenge ? '👑 綜合挑戰題' : '📝 單元練習題'}
               </span>
+              ${q.tag === 'trick' ? '<span class="px-2.5 sm:px-3 py-1 rounded-full bg-fuchsia-100 text-fuchsia-800 text-[11px] sm:text-xs font-black">⚡ 小心陷阱題</span>' : ''}
+              ${q.tag === 'word' ? '<span class="px-2.5 sm:px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-[11px] sm:text-xs font-black">📖 生活應用題</span>' : ''}
               ${qz.isReplay ? '<span class="px-2.5 sm:px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] sm:text-xs font-black">🔄 重複挑戰練習</span>' : ''}
             </div>
             ${q.isRetryMust ? '<span class="px-2.5 sm:px-3 py-1 rounded-full bg-rose-100 text-rose-700 text-[11px] sm:text-xs font-black">🔥 上次錯題必考復仇</span>' : ''}
@@ -3192,6 +3660,88 @@ const UI = {
           `}
         </div>
       </div>
+    `;
+  },
+
+  /**
+   * Render a dinosaur standing on a 5-stage challenge node, or the hero
+   * holding a bow and arrow defeating the dinosaur when the stage is cleared.
+   *
+   * @param {number} variant Dinosaur color/species variant (0, 1, or 2).
+   * @param {boolean} isCleared Whether the challenge stage has been cleared.
+   * @returns {string} Inline SVG markup.
+   */
+  getChallengeDinoSceneSVG(variant, isCleared) {
+    const palettes = [
+      { body: '#22c55e', stroke: '#15803d', belly: '#fef08a', spike: '#f59e0b' }, // 綠色暴龍
+      { body: '#f97316', stroke: '#9a3412', belly: '#ffedd5', spike: '#ef4444' }, // 橘紅三角龍
+      { body: '#a855f7', stroke: '#581c87', belly: '#f3e8ff', spike: '#facc15' }  // 紫色恐龍王
+    ];
+    const p = palettes[variant % palettes.length];
+
+    if (!isCleared) {
+      return `
+        <svg width="64" height="60" viewBox="0 0 64 60" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md">
+          <ellipse cx="32" cy="56" rx="18" ry="3.5" fill="rgba(15,23,42,0.2)" />
+          <!-- 背鰭尖刺 -->
+          <polygon points="36,14 43,11 41,19" fill="${p.spike}" stroke="${p.stroke}" stroke-width="1.5" />
+          <polygon points="40,22 48,20 44,28" fill="${p.spike}" stroke="${p.stroke}" stroke-width="1.5" />
+          <polygon points="43,31 51,31 46,38" fill="${p.spike}" stroke="${p.stroke}" stroke-width="1.5" />
+          <!-- 尾巴 -->
+          <path d="M40 40 Q56 42 58 32 Q53 48 39 47 Z" fill="${p.body}" stroke="${p.stroke}" stroke-width="2" stroke-linejoin="round" />
+          <!-- 身體與雙腳 -->
+          <rect x="22" y="45" width="7" height="10" rx="3" fill="${p.body}" stroke="${p.stroke}" stroke-width="2" />
+          <rect x="33" y="45" width="7" height="10" rx="3" fill="${p.body}" stroke="${p.stroke}" stroke-width="2" />
+          <ellipse cx="31" cy="36" rx="13" ry="13" fill="${p.body}" stroke="${p.stroke}" stroke-width="2.2" />
+          <ellipse cx="26" cy="38" rx="6" ry="8" fill="${p.belly}" />
+          <!-- 小手 -->
+          <path d="M21 34 L15 37" stroke="${p.stroke}" stroke-width="3" stroke-linecap="round" />
+          <!-- 恐龍頭 -->
+          <rect x="12" y="10" width="26" height="18" rx="8" fill="${p.body}" stroke="${p.stroke}" stroke-width="2.2" />
+          <!-- 牙齒與嘴巴 -->
+          <path d="M12 22 L24 22" stroke="${p.stroke}" stroke-width="2" stroke-linecap="round" />
+          <polygon points="15,22 17,25 19,22" fill="#ffffff" />
+          <polygon points="20,22 22,25 24,22" fill="#ffffff" />
+          <!-- 眼睛 -->
+          <circle cx="23" cy="16" r="3" fill="#ffffff" />
+          <circle cx="22.2" cy="16" r="1.6" fill="#0f172a" />
+        </svg>
+      `;
+    }
+
+    // 破關狀態：主角手持弓箭射中並擊倒恐龍
+    return `
+      <svg width="112" height="60" viewBox="0 0 112 60" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md">
+        <ellipse cx="24" cy="55" rx="14" ry="3" fill="rgba(15,23,42,0.18)" />
+        <ellipse cx="82" cy="55" rx="22" ry="3.5" fill="rgba(15,23,42,0.18)" />
+
+        <!-- 左側：主角拿著弓箭 -->
+        <path d="M15 36 C15 31 31 31 31 36 L33 50 C33 52 13 52 13 50 Z" fill="#0ea5e9" stroke="#0369a1" stroke-width="2" />
+        <circle cx="23" cy="24" r="9.5" fill="#fde68a" stroke="#92400e" stroke-width="2" />
+        <path d="M13.5 22 C14 14 32 14 32.5 22 Z" fill="#ef4444" stroke="#991b1b" stroke-width="1.8" />
+        <circle cx="26" cy="24" r="1.4" fill="#0f172a" />
+        <path d="M24 28 Q26 29.5 28 28" stroke="#92400e" stroke-width="1.5" stroke-linecap="round" />
+        <!-- 弓與箭 -->
+        <path d="M35 20 Q43 33 35 46" stroke="#92400e" stroke-width="2.6" fill="none" stroke-linecap="round" />
+        <line x1="35" y1="20" x2="35" y2="46" stroke="#cbd5e1" stroke-width="1.2" />
+        <line x1="30" y1="33" x2="66" y2="33" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
+        <polygon points="68,33 61,29 61,37" fill="#ef4444" />
+        <path d="M31 30 L27 33 L31 36" stroke="#ffffff" stroke-width="1.5" fill="none" />
+
+        <!-- 右側：被擊倒的恐龍（橫躺 + 暈眩眼 + 星星） -->
+        <g transform="translate(84 42) rotate(88) translate(-30 -32)">
+          <ellipse cx="30" cy="36" rx="12" ry="12" fill="${p.body}" stroke="${p.stroke}" stroke-width="2" />
+          <ellipse cx="26" cy="38" rx="5.5" ry="7" fill="${p.belly}" />
+          <rect x="22" y="45" width="6" height="9" rx="2.5" fill="${p.body}" stroke="${p.stroke}" stroke-width="1.8" />
+          <rect x="32" y="45" width="6" height="9" rx="2.5" fill="${p.body}" stroke="${p.stroke}" stroke-width="1.8" />
+          <rect x="13" y="12" width="24" height="16" rx="7" fill="${p.body}" stroke="${p.stroke}" stroke-width="2" />
+          <!-- 暈眩 X 眼 -->
+          <path d="M21 17 L25 21 M25 17 L21 21" stroke="#0f172a" stroke-width="2" stroke-linecap="round" />
+        </g>
+        <!-- 擊倒暈眩星星 -->
+        <text x="72" y="18" font-size="11" fill="#f59e0b" font-weight="bold">★</text>
+        <text x="90" y="21" font-size="9" fill="#fbbf24" font-weight="bold">✦</text>
+      </svg>
     `;
   },
 
@@ -3287,7 +3837,7 @@ const UI = {
         <div class="text-6xl animate-bounce">👑</div>
         <div class="space-y-1">
           <h3 class="text-2xl sm:text-3xl font-black text-amber-600">${meta.name}全部破關！</h3>
-          <p class="text-sm sm:text-base font-bold text-slate-600">你已征服${meta.name}上、下學期共 36 關，成為真正的數學大師！</p>
+          <p class="text-sm sm:text-base font-bold text-slate-600">你已征服${meta.name}上、下學期共 ${STAGES_PER_GRADE} 關，成為真正的數學大師！</p>
         </div>
 
         ${leveledUp ? `
@@ -3337,6 +3887,8 @@ const UI = {
   },
 
   openSaveModal() {
+    // 開啟存檔視窗時即先同步寫入本機存檔
+    State.save();
     const exportStr = JSON.stringify(State.data);
     this.openModal(`
       <div class="space-y-4">
@@ -3346,14 +3898,20 @@ const UI = {
         </div>
 
         <p class="text-xs sm:text-sm text-slate-600 font-medium">
-          每過一關系統都會自動存檔，下次開啟會自動還原進度。你也可以複製下方備份碼，貼到其他裝置繼續遊玩。
+          點擊存檔會同步儲存在本機瀏覽器存檔中，下次開啟會自動還原進度；你也可以複製下方備份碼，貼到其他裝置繼續遊玩。
         </p>
 
         <div class="space-y-2">
-          <label class="text-xs font-black text-slate-700">匯出備份碼：</label>
+          <button onclick="UI.saveToLocal()" class="btn-game w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-black">
+            💾 立即儲存到本機存檔
+          </button>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-200">
+          <label class="text-xs font-black text-slate-700">匯出備份碼（複製時也會同步存到本機）：</label>
           <textarea id="save-export-box" readonly rows="3" class="w-full p-2.5 text-xs bg-slate-100 border border-slate-300 rounded-xl font-mono">${exportStr}</textarea>
           <button onclick="UI.copySaveData()" class="btn-game w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-black">
-            📋 複製備份碼
+            📋 儲存到本機並複製備份碼
           </button>
         </div>
 
@@ -3381,16 +3939,25 @@ const UI = {
     `);
   },
 
+  saveToLocal() {
+    State.save();
+    const box = document.getElementById('save-export-box');
+    if (box) box.value = JSON.stringify(State.data);
+    this.showToast('💾 已成功儲存到本機存檔！');
+  },
+
   copySaveData() {
+    State.save();
     const box = document.getElementById('save-export-box');
     if (!box) return;
+    box.value = JSON.stringify(State.data);
     box.select();
     box.setSelectionRange(0, 99999);
     try {
       document.execCommand('copy');
-      this.showToast('✅ 已複製備份碼到剪貼簿！');
+      this.showToast('✅ 已儲存到本機並複製備份碼到剪貼簿！');
     } catch (e) {
-      this.showToast('請手動全選並複製備份碼');
+      this.showToast('💾 已儲存到本機，請手動全選並複製備份碼');
     }
   },
 
