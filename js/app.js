@@ -3387,7 +3387,7 @@ const UI = {
 
       const dinoVariant = Math.floor(localIdx / 6) % 3;
       const challengeBossHtml = node.isChallenge
-        ? `<div class="absolute -top-14 sm:-top-16 left-1/2 -translate-x-1/2 pointer-events-none z-20 ${isCleared ? '' : 'char-idle'}">${this.getChallengeDinoSceneSVG(dinoVariant, isCleared)}</div>`
+        ? `<div class="absolute -top-10 sm:-top-11 left-1/2 -translate-x-1/2 pointer-events-none z-20 ${isCleared ? '' : 'char-idle'}">${this.getChallengeDinoSceneSVG(dinoVariant, isCleared)}</div>`
         : '';
 
       nodesHtml += `
