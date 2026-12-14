@@ -1,7 +1,7 @@
 /**
  * @brief Cache version identifier for the Math Adventure Island service worker.
  */
-const CACHE_NAME = 'math-adventure-island-v1';
+const CACHE_NAME = 'math-adventure-island-v2';
 
 /**
  * @brief Core application shell assets pre-cached on service worker installation.

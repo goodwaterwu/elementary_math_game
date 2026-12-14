@@ -435,6 +435,34 @@ const AudioEngine = {
 const PWAManager = {
   deferredPrompt: null,
   isInstalled: false,
+  _listenersBound: false,
+
+  isStandalone() {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  },
+
+  bindGlobalListeners() {
+    if (this._listenersBound) return;
+    this._listenersBound = true;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredPrompt = e;
+      this.setInstallButtonsVisible(true);
+    });
+
+    window.addEventListener('appinstalled', () => {
+      this.isInstalled = true;
+      this.deferredPrompt = null;
+      this.setInstallButtonsVisible(false);
+      if (typeof UI !== 'undefined' && UI.showToast) {
+        UI.showToast('🎉 已成功安裝到桌面／手機主畫面！');
+      }
+    });
+  },
 
   // 使用離屏 Canvas 動態產生符合 Chrome PWA 規範的 PNG 圖示
   createPngIcon(size) {
@@ -530,29 +558,61 @@ const PWAManager = {
       }
     } catch (e) {}
 
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      this.deferredPrompt = e;
-      this.setInstallButtonsVisible(true);
-    });
+    this.bindGlobalListeners();
+    this.isInstalled = this.isStandalone();
 
-    window.addEventListener('appinstalled', () => {
-      this.isInstalled = true;
-      this.deferredPrompt = null;
-      this.setInstallButtonsVisible(false);
-      UI.showToast('🎉 已成功安裝到桌面／手機主畫面！');
-    });
+    // 只要尚未以獨立 App 模式開啟，就顯示安裝按鈕（支援一鍵安裝或手動安裝引導）
+    this.setInstallButtonsVisible(!this.isInstalled);
   },
 
   async handleInstallClick() {
     AudioEngine.playClick();
-    if (!this.deferredPrompt) return;
-    this.deferredPrompt.prompt();
-    await this.deferredPrompt.userChoice;
-    this.deferredPrompt = null;
-    this.setInstallButtonsVisible(false);
+    if (this.deferredPrompt) {
+      this.deferredPrompt.prompt();
+      const choice = await this.deferredPrompt.userChoice;
+      this.deferredPrompt = null;
+      if (choice && choice.outcome === 'accepted') {
+        this.setInstallButtonsVisible(false);
+      }
+      return;
+    }
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    const guideHtml = isIOS
+      ? `
+        <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-700 font-bold">
+          <li>點擊 Safari 瀏覽器底部的「<strong>分享</strong>」按鈕（方框加向上箭頭）。</li>
+          <li>往下滑動並點擊「<strong>加入主畫面</strong>」。</li>
+          <li>點擊右上角「<strong>新增</strong>」，即可在主畫面直接開啟！</li>
+        </ol>
+      `
+      : `
+        <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-700 font-bold">
+          <li><strong>電腦版 Chrome / Edge</strong>：點擊網址列右側的「<strong>安裝 ⊕</strong>」圖示，或按右上角「<strong>⋮ → 投放、儲存及分享 → 安裝網頁應用程式</strong>」。</li>
+          <li><strong>手機版 Chrome</strong>：點擊右上角「<strong>⋮</strong>」選單，選擇「<strong>安裝應用程式</strong>」或「<strong>加到主畫面</strong>」。</li>
+        </ol>
+      `;
+
+    UI.openModal(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xl font-black text-emerald-900">📲 安裝到桌面／手機主畫面</h3>
+          <button onclick="UI.closeModal()" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600">✕</button>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-600 font-medium">
+          安裝後可以像真正的 App 一樣全螢幕暢玩，並保留本機存檔進度：
+        </p>
+        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4">
+          ${guideHtml}
+        </div>
+        <button onclick="UI.closeModal()" class="btn-game w-full py-3 rounded-2xl btn-3d-green text-white font-black text-sm sm:text-base">
+          我知道了！
+        </button>
+      </div>
+    `);
   }
 };
+PWAManager.bindGlobalListeners();
 
 /*************************************************************************
  * 4. 台灣國小 115 學年度 1～6 年級康軒版數學課程資料
