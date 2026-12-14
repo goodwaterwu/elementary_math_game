@@ -2687,13 +2687,35 @@ const State = {
     for (let g = 1; g <= 6; g++) {
       const src = raw.grades && raw.grades[g];
       if (src) {
-        def.grades[g].cleared = src.cleared || {};
-        def.grades[g].retries = src.retries || {};
-        const s1 = typeof src.sem1Unlocked === 'number' ? src.sem1Unlocked : Math.min(STAGES_PER_SEMESTER - 1, Number(src.unlockedIndex) || 0);
-        const s2 = typeof src.sem2Unlocked === 'number' ? Math.max(STAGES_PER_SEMESTER, src.sem2Unlocked) : Math.max(STAGES_PER_SEMESTER, Number(src.unlockedIndex) || STAGES_PER_SEMESTER);
-        def.grades[g].sem1Unlocked = Math.min(STAGES_PER_SEMESTER - 1, Math.max(0, s1));
-        def.grades[g].sem2Unlocked = Math.min(STAGES_PER_GRADE - 1, Math.max(STAGES_PER_SEMESTER, s2));
-        def.grades[g].unlockedIndex = Math.max(def.grades[g].sem1Unlocked, def.grades[g].sem2Unlocked);
+        const s1 = typeof src.sem1Unlocked === 'number' ? src.sem1Unlocked : 0;
+        const s2 = typeof src.sem2Unlocked === 'number' ? src.sem2Unlocked : STAGES_PER_SEMESTER;
+        const sem1Unlocked = Math.min(STAGES_PER_SEMESTER - 1, Math.max(0, s1));
+        const sem2Unlocked = Math.min(STAGES_PER_GRADE - 1, Math.max(STAGES_PER_SEMESTER, s2));
+        def.grades[g].sem1Unlocked = sem1Unlocked;
+        def.grades[g].sem2Unlocked = sem2Unlocked;
+        def.grades[g].unlockedIndex = Math.max(sem1Unlocked, sem2Unlocked);
+
+        const isIndexUnlocked = (idx) => {
+          if (!Number.isInteger(idx) || idx < 0 || idx >= STAGES_PER_GRADE) return false;
+          return idx < STAGES_PER_SEMESTER ? idx <= sem1Unlocked : idx <= sem2Unlocked;
+        };
+
+        const filteredCleared = {};
+        if (src.cleared && typeof src.cleared === 'object') {
+          for (const [key, val] of Object.entries(src.cleared)) {
+            const idx = Number(key);
+            if (isIndexUnlocked(idx)) filteredCleared[idx] = val;
+          }
+        }
+        const filteredRetries = {};
+        if (src.retries && typeof src.retries === 'object') {
+          for (const [key, val] of Object.entries(src.retries)) {
+            const idx = Number(key);
+            if (isIndexUnlocked(idx)) filteredRetries[idx] = val;
+          }
+        }
+        def.grades[g].cleared = filteredCleared;
+        def.grades[g].retries = filteredRetries;
       }
     }
     return def;
@@ -2757,9 +2779,8 @@ const State = {
   },
 
   isStageUnlocked(grade, stageIdx) {
-    const gs = this.data.grades[grade];
-    if (gs && ((gs.cleared && gs.cleared[stageIdx]) || (gs.retries && gs.retries[stageIdx]))) {
-      return true;
+    if (!Number.isInteger(stageIdx) || stageIdx < 0 || stageIdx >= STAGES_PER_GRADE) {
+      return false;
     }
     if (stageIdx < STAGES_PER_SEMESTER) {
       return stageIdx <= this.getSemesterUnlockedIndex(grade, 1);
@@ -2927,6 +2948,10 @@ const App = {
   },
 
   startStage(grade, stageIdx) {
+    if (!State.isStageUnlocked(grade, stageIdx)) {
+      UI.showToast('🔒 請先通過前面一關，就能解鎖這關喔！');
+      return;
+    }
     AudioEngine.playClick();
     const node = CURRICULUM[grade][stageIdx];
     const gState = State.data.grades[grade];
@@ -3362,8 +3387,8 @@ const UI = {
       const leftPct = (pos.x / svgW) * 100;
 
       const isUnlocked = State.isStageUnlocked(grade, globalIdx);
-      const isCleared = Boolean(gState.cleared[globalIdx]);
-      const hasRetry = Boolean(gState.retries[globalIdx]);
+      const isCleared = isUnlocked && Boolean(gState.cleared[globalIdx]);
+      const hasRetry = isUnlocked && Boolean(gState.retries[globalIdx]);
       const isCurrent = globalIdx === latestUnlocked;
       const stars = isCleared ? gState.cleared[globalIdx].stars : 0;
 
@@ -3496,8 +3521,8 @@ const UI = {
     const node = CURRICULUM[grade][stageIdx];
     const gState = State.data.grades[grade];
     const isUnlocked = State.isStageUnlocked(grade, stageIdx);
-    const isCleared = Boolean(gState.cleared[stageIdx]);
-    const hasRetry = Boolean(gState.retries[stageIdx]);
+    const isCleared = isUnlocked && Boolean(gState.cleared[stageIdx]);
+    const hasRetry = isUnlocked && Boolean(gState.retries[stageIdx]);
     const clearCount = isCleared ? (gState.cleared[stageIdx].clearCount || 1) : 0;
     const localNum = (stageIdx % STAGES_PER_SEMESTER) + 1;
 
