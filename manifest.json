@@ -2,7 +2,7 @@
   "id": "./",
   "name": "數學真好玩：台灣國小數學闖關地圖",
   "short_name": "數學真好玩",
-  "description": "台灣國小 115 學年度 1～6 年級康軒版數學闖關地圖",
+  "description": "台灣國小 115 學年度 1～6 年級數學環遊世界闖關地圖",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

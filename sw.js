@@ -1,7 +1,7 @@
 /**
  * @brief Cache version identifier for the Math Adventure Island service worker.
  */
-const CACHE_NAME = 'math-adventure-island-v2';
+const CACHE_NAME = 'math-adventure-island-v13';
 
 /**
  * @brief Core application shell assets pre-cached on service worker installation.
@@ -9,8 +9,11 @@ const CACHE_NAME = 'math-adventure-island-v2';
 const ASSETS = [
   './',
   './index.html',
-  './css/styles.css',
-  './js/app.js',
+  './css/styles.css?v=13',
+  './js/world-maps.js?v=13',
+  './js/math-explainer.js?v=13',
+  './js/app.js?v=13',
+  './js/zhuyin-extra.js?v=13',
   './js/cloud-storage.js',
   './manifest.json',
   './icons/icon-192.png',
@@ -46,14 +49,21 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
- * @brief Serve cached assets first and fall back to network or index.html when offline.
+ * @brief Use network-first for same-origin requests so updates appear immediately,
+ *        falling back to cached assets or index.html when offline.
  * @param event Service worker fetch event.
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) => cached || fetch(event.request).catch(() => caches.match('./index.html'))
-    )
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
   );
 });

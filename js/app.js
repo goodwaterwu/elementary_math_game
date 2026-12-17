@@ -532,7 +532,7 @@ const PWAManager = {
           id: isHttp ? location.pathname || '/' : 'math-adventure-island',
           name: '數學真好玩：台灣國小數學闖關地圖',
           short_name: '數學真好玩',
-          description: '台灣國小 115 學年度康軒版數學闖關地圖',
+          description: '台灣國小 115 學年度數學闖關地圖',
           start_url: startUrl,
           display: 'standalone',
           orientation: 'portrait-primary',
@@ -615,17 +615,17 @@ const PWAManager = {
 PWAManager.bindGlobalListeners();
 
 /*************************************************************************
- * 4. 台灣國小 115 學年度 1～6 年級康軒版數學課程資料
- *    一～六年級全面採用康軒版
+ * 4. 台灣國小 115 學年度 1～6 年級數學課程資料
+ *    涵蓋一～六年級上、下學期核心數學單元
  *    每單元切分為 2 關（每關 10 題），每學期 30 關主線 + 每 5 關 1 綜合挑戰 = 36 關（每學年 72 關）
  *************************************************************************/
 const GRADE_META = [
-  { grade: 1, name: '一年級', publisher: '康軒版', subtitle: '啟程數字森林', icon: '🌱', color: 'from-emerald-400 to-teal-500', border: 'border-emerald-300', badgeBg: 'bg-emerald-100 text-emerald-800' },
-  { grade: 2, name: '二年級', publisher: '康軒版', subtitle: '探索乘法陽光海', icon: '🌻', color: 'from-amber-400 to-orange-500', border: 'border-amber-300', badgeBg: 'bg-amber-100 text-amber-800' },
-  { grade: 3, name: '三年級', publisher: '康軒版', subtitle: '航向分數珊瑚礁', icon: '🐬', color: 'from-sky-400 to-blue-500', border: 'border-sky-300', badgeBg: 'bg-sky-100 text-sky-800' },
-  { grade: 4, name: '四年級', publisher: '康軒版', subtitle: '攀登幾何雲端山', icon: '🦅', color: 'from-indigo-400 to-violet-500', border: 'border-indigo-300', badgeBg: 'bg-indigo-100 text-indigo-800' },
-  { grade: 5, name: '五年級', publisher: '康軒版', subtitle: '解謎因倍數遺跡', icon: '🧭', color: 'from-purple-400 to-fuchsia-500', border: 'border-purple-300', badgeBg: 'bg-purple-100 text-purple-800' },
-  { grade: 6, name: '六年級', publisher: '康軒版', subtitle: '稱霸速率星空塔', icon: '🚀', color: 'from-rose-400 to-pink-500', border: 'border-rose-300', badgeBg: 'bg-rose-100 text-rose-800' }
+  { grade: 1, name: '一年級', subtitle: '啟程數字森林', icon: '🌱', color: 'from-emerald-400 to-teal-500', border: 'border-emerald-300', badgeBg: 'bg-emerald-100 text-emerald-800' },
+  { grade: 2, name: '二年級', subtitle: '探索乘法陽光海', icon: '🌻', color: 'from-amber-400 to-orange-500', border: 'border-amber-300', badgeBg: 'bg-amber-100 text-amber-800' },
+  { grade: 3, name: '三年級', subtitle: '航向分數珊瑚礁', icon: '🐬', color: 'from-sky-400 to-blue-500', border: 'border-sky-300', badgeBg: 'bg-sky-100 text-sky-800' },
+  { grade: 4, name: '四年級', subtitle: '攀登幾何雲端山', icon: '🦅', color: 'from-indigo-400 to-violet-500', border: 'border-indigo-300', badgeBg: 'bg-indigo-100 text-indigo-800' },
+  { grade: 5, name: '五年級', subtitle: '解謎因倍數遺跡', icon: '🧭', color: 'from-purple-400 to-fuchsia-500', border: 'border-purple-300', badgeBg: 'bg-purple-100 text-purple-800' },
+  { grade: 6, name: '六年級', subtitle: '稱霸速率星空塔', icon: '🚀', color: 'from-rose-400 to-pink-500', border: 'border-rose-300', badgeBg: 'bg-rose-100 text-rose-800' }
 ];
 
 const RAW_LESSONS = {
@@ -2893,6 +2893,7 @@ const App = {
   },
 
   goHome() {
+    if (typeof MathExplainer !== 'undefined') MathExplainer.stop();
     AudioEngine.playClick();
     this.view = 'home';
     this.quiz = null;
@@ -2923,6 +2924,7 @@ const App = {
   },
 
   goBack() {
+    if (typeof MathExplainer !== 'undefined') MathExplainer.stop();
     AudioEngine.playClick();
     if (this.view === 'quiz') {
       this.openGradeMap(this.currentGrade, this.currentSemester);
@@ -3015,6 +3017,7 @@ const App = {
   nextQuestion() {
     const qz = this.quiz;
     if (!qz || !qz.answered) return;
+    if (typeof MathExplainer !== 'undefined') MathExplainer.stop();
     AudioEngine.playClick();
 
     // 若 2 顆愛心耗盡（答錯第 2 題）即判定挑戰失敗
@@ -3209,7 +3212,6 @@ const UI = {
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                   <h3 class="text-lg sm:text-xl font-black text-slate-800">${m.name}</h3>
-                  <span class="px-2 py-0.5 rounded-lg text-[11px] sm:text-xs font-black ${m.badgeBg}">${m.publisher}</span>
                 </div>
                 <p class="text-xs sm:text-sm font-bold text-slate-500 mt-0.5">${m.subtitle}</p>
               </div>
@@ -3237,7 +3239,7 @@ const UI = {
           <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 sm:gap-5">
             <div class="space-y-1.5">
               <div class="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-black">
-                <span>🏫</span><span>台灣國小 115 學年度・全 1～6 年級康軒版數學</span>
+                <span>🏫</span><span>台灣國小 115 學年度・全 1～6 年級數學環遊世界</span>
               </div>
               <h2 class="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight">歡迎來到數學真好玩！</h2>
               <p class="text-xs sm:text-sm font-bold text-sky-50 leading-relaxed">
@@ -3271,6 +3273,8 @@ const UI = {
     const meta = GRADE_META.find(m => m.grade === grade);
     const s1Cleared = State.getSemesterClearedCount(grade, 1);
     const s2Cleared = State.getSemesterClearedCount(grade, 2);
+    const s1Map = WorldMaps.getMap(grade, 1);
+    const s2Map = WorldMaps.getMap(grade, 2);
 
     main.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6 animate-pop">
@@ -3280,7 +3284,6 @@ const UI = {
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-xl sm:text-2xl font-black text-slate-800">${meta.name}數學冒險</h2>
-                <span class="px-2.5 py-0.5 rounded-xl text-xs font-black ${meta.badgeBg}">${meta.publisher}</span>
               </div>
               <p class="text-xs sm:text-sm font-bold text-slate-500">上、下學期皆已開放，可直接選擇任一學期開始闖關！</p>
             </div>
@@ -3295,12 +3298,12 @@ const UI = {
           <button onclick="App.openGradeMap(${grade}, 1)"
                   class="btn-game text-left bg-gradient-to-br from-emerald-50 to-lime-100 rounded-3xl p-5 sm:p-6 border-4 border-emerald-300 shadow-lg hover:shadow-xl hover:-translate-y-1 transition space-y-3.5 sm:space-y-4">
             <div class="flex items-center justify-between">
-              <span class="text-3xl sm:text-4xl">🌿</span>
+              <span class="text-3xl sm:text-4xl">${s1Map.flag}</span>
               <span class="px-2.5 sm:px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black">30 關 + 6 挑戰</span>
             </div>
             <div>
-              <h3 class="text-xl sm:text-2xl font-black text-emerald-900">上學期冒險島</h3>
-              <p class="text-xs sm:text-sm font-bold text-emerald-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・${meta.publisher}上學期順序）</p>
+              <h3 class="text-xl sm:text-2xl font-black text-emerald-900">上學期・${s1Map.country}地圖</h3>
+              <p class="text-xs sm:text-sm font-bold text-emerald-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・環遊${s1Map.country}名勝）</p>
             </div>
             <div class="space-y-1.5">
               <div class="flex justify-between text-xs font-black text-emerald-800">
@@ -3312,7 +3315,7 @@ const UI = {
               </div>
             </div>
             <div class="pt-1">
-              <span class="inline-block w-full text-center py-3 rounded-2xl btn-3d-green text-white font-black text-sm sm:text-base">進入上學期地圖 ▶</span>
+              <span class="inline-block w-full text-center py-3 rounded-2xl btn-3d-green text-white font-black text-sm sm:text-base">進入${s1Map.country}地圖 ▶</span>
             </div>
           </button>
 
@@ -3320,12 +3323,12 @@ const UI = {
           <button onclick="App.openGradeMap(${grade}, 2)"
                   class="btn-game text-left bg-gradient-to-br from-rose-50 to-amber-100 rounded-3xl p-5 sm:p-6 border-4 border-rose-300 shadow-lg hover:shadow-xl hover:-translate-y-1 transition space-y-3.5 sm:space-y-4">
             <div class="flex items-center justify-between">
-              <span class="text-3xl sm:text-4xl">🌸</span>
+              <span class="text-3xl sm:text-4xl">${s2Map.flag}</span>
               <span class="px-2.5 sm:px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-black">可直接挑戰</span>
             </div>
             <div>
-              <h3 class="text-xl sm:text-2xl font-black text-rose-900">下學期冒險島</h3>
-              <p class="text-xs sm:text-sm font-bold text-rose-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・${meta.publisher}下學期順序）</p>
+              <h3 class="text-xl sm:text-2xl font-black text-rose-900">下學期・${s2Map.country}地圖</h3>
+              <p class="text-xs sm:text-sm font-bold text-rose-700 mt-1">第 1～${STAGES_PER_SEMESTER} 關（每關 10 題・環遊${s2Map.country}名勝）</p>
             </div>
             <div class="space-y-1.5">
               <div class="flex justify-between text-xs font-black text-rose-800">
@@ -3337,7 +3340,7 @@ const UI = {
               </div>
             </div>
             <div class="pt-1">
-              <span class="inline-block w-full text-center py-3 rounded-2xl btn-3d-rose text-white font-black text-sm sm:text-base">進入下學期地圖 ▶</span>
+              <span class="inline-block w-full text-center py-3 rounded-2xl btn-3d-rose text-white font-black text-sm sm:text-base">進入${s2Map.country}地圖 ▶</span>
             </div>
           </button>
         </div>
@@ -3345,46 +3348,139 @@ const UI = {
     `;
   },
 
-  // 計算 18 個關卡在蜿蜒地圖上的座標 (SVG 寬度 600，高度自動)
-  getMapNodeCoords(localIdx) {
+  /**
+   * @brief Compute map node coordinates on the active country cartoon map.
+   * @param {number} localIdx Zero-based stage index within the semester.
+   * @param {number} [grade=App.currentGrade] Grade number (1-6).
+   * @param {number} [semester=App.currentSemester] Semester number (1 or 2).
+   * @return {{x: number, y: number}} Coordinate pair in the 600px-wide map canvas.
+   */
+  getMapNodeCoords(localIdx, grade = App.currentGrade, semester = App.currentSemester) {
+    if (typeof WorldMaps !== 'undefined') {
+      return WorldMaps.getNodeCoords(grade || 1, semester || 1, localIdx);
+    }
     const xPattern = [180, 340, 460, 320, 150, 280];
     const x = xPattern[localIdx % xPattern.length];
     const y = 95 + localIdx * 128;
     return { x, y };
   },
 
+  /**
+   * @brief Current zoom scale factor for the 2D country map canvas.
+   */
+  mapZoom: 1,
+
+  /**
+   * @brief Compute a comfortable default zoom level for phone, tablet, or desktop screens.
+   * @return {number} Initial zoom scale factor.
+   */
+  getDefaultMapZoom() {
+    const w = window.innerWidth || 1024;
+    if (w < 640) return 0.50;
+    if (w < 1024) return 0.65;
+    return 0.78;
+  },
+
+  /**
+   * @brief Apply a zoom level to the active 2D country map while keeping the viewport centered.
+   * @param {number} newZoom Desired zoom scale factor (clamped to 0.45..1.15).
+   */
+  setMapZoom(newZoom) {
+    const scroller = document.getElementById('map-scroll-container');
+    const holder = document.getElementById('map-zoom-holder');
+    const canvas = document.getElementById('map-stage-canvas');
+    const label = document.getElementById('map-zoom-label');
+    if (!scroller || !holder || !canvas) return;
+
+    const oldZoom = this.mapZoom || 1;
+    const clamped = Math.max(0.45, Math.min(1.15, Math.round(newZoom * 100) / 100));
+    const baseW = Number(canvas.dataset.baseW) || 1200;
+    const baseH = Number(canvas.dataset.baseH) || 1400;
+
+    // Preserve current center point in map coordinates
+    const centerX = (scroller.scrollLeft + scroller.clientWidth / 2) / oldZoom;
+    const centerY = (scroller.scrollTop + scroller.clientHeight / 2) / oldZoom;
+
+    this.mapZoom = clamped;
+    holder.style.width = `${Math.round(baseW * clamped)}px`;
+    holder.style.height = `${Math.round(baseH * clamped)}px`;
+    canvas.style.transform = `scale(${clamped})`;
+    if (label) label.textContent = `${Math.round(clamped * 100)}%`;
+
+    scroller.scrollLeft = Math.max(0, centerX * clamped - scroller.clientWidth / 2);
+    scroller.scrollTop = Math.max(0, centerY * clamped - scroller.clientHeight / 2);
+  },
+
+  /**
+   * @brief Smoothly center the 2D map viewport directly on the adventurer's current stage node.
+   */
+  centerMapOnCurrent() {
+    const scroller = document.getElementById('map-scroll-container');
+    if (!scroller) return;
+    const currentGlobalIdx = State.getSemesterUnlockedIndex(App.currentGrade, App.currentSemester);
+    App.selectedStageIdx = currentGlobalIdx;
+    this.renderMapInfoPanel(App.currentGrade, currentGlobalIdx);
+
+    const nodeEl = document.getElementById(`map-node-btn-${currentGlobalIdx}`) || document.getElementById('map-adventurer');
+    if (nodeEl) {
+      const sRect = scroller.getBoundingClientRect();
+      const nRect = nodeEl.getBoundingClientRect();
+      const targetLeft = scroller.scrollLeft + (nRect.left + nRect.width / 2) - (sRect.left + sRect.width / 2);
+      const targetTop = scroller.scrollTop + (nRect.top + nRect.height / 2) - (sRect.top + sRect.height / 2);
+      scroller.scrollTo({
+        left: Math.max(0, targetLeft),
+        top: Math.max(0, targetTop),
+        behavior: 'smooth'
+      });
+      return;
+    }
+
+    const localIdx = currentGlobalIdx % STAGES_PER_SEMESTER;
+    const pos = this.getMapNodeCoords(localIdx, App.currentGrade, App.currentSemester);
+    const z = this.mapZoom || 1;
+    scroller.scrollTo({
+      left: Math.max(0, pos.x * z - scroller.clientWidth * 0.5),
+      top: Math.max(0, pos.y * z - scroller.clientHeight * 0.48),
+      behavior: 'smooth'
+    });
+  },
+
   renderMap(grade, semester, playMoveIfPending = false) {
     const main = document.getElementById('app-main');
     const meta = GRADE_META.find(m => m.grade === grade);
+    const worldMap = WorldMaps.getMap(grade, semester);
     const gState = State.data.grades[grade];
     const startIdx = semester === 1 ? 0 : STAGES_PER_SEMESTER;
     const semStages = CURRICULUM[grade].slice(startIdx, startIdx + STAGES_PER_SEMESTER);
     const latestUnlocked = State.getSemesterUnlockedIndex(grade, semester);
 
-    const svgW = 600;
-    const svgH = 95 + (STAGES_PER_SEMESTER - 1) * 128 + 115;
+    const canvasSize = WorldMaps.getCanvasSize(grade, semester);
+    const svgW = canvasSize.width;
+    const svgH = canvasSize.height;
 
-    // 繪製蜿蜒貝茲路徑
+    // 繪製連接各真實景點的蜿蜒貝茲路徑
     let pathAll = '';
     let pathCleared = '';
     for (let i = 0; i < STAGES_PER_SEMESTER - 1; i++) {
-      const p1 = this.getMapNodeCoords(i);
-      const p2 = this.getMapNodeCoords(i + 1);
+      const p1 = this.getMapNodeCoords(i, grade, semester);
+      const p2 = this.getMapNodeCoords(i + 1, grade, semester);
+      const midX = (p1.x + p2.x) / 2;
       const midY = (p1.y + p2.y) / 2;
-      const seg = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y} `;
+      const seg = `M ${p1.x} ${p1.y} Q ${midX} ${p1.y}, ${midX} ${midY} T ${p2.x} ${p2.y} `;
       pathAll += seg;
       if (startIdx + i < latestUnlocked) {
         pathCleared += seg;
       }
     }
 
-    // 繪製 18 個純序號節點
+    // 繪製 36 個關卡節點與城市／景點標籤（對應真實國家形狀與地理位置）
     let nodesHtml = '';
     semStages.forEach((node, localIdx) => {
       const globalIdx = startIdx + localIdx;
       const localNum = localIdx + 1;
-      const pos = this.getMapNodeCoords(localIdx);
-      const leftPct = (pos.x / svgW) * 100;
+      const pos = this.getMapNodeCoords(localIdx, grade, semester);
+      const landmark = WorldMaps.getStageLandmark(grade, semester, localIdx);
+      const labelOnLeft = pos.x > svgW * 0.62;
 
       const isUnlocked = State.isStageUnlocked(grade, globalIdx);
       const isCleared = isUnlocked && Boolean(gState.cleared[globalIdx]);
@@ -3393,8 +3489,8 @@ const UI = {
       const stars = isCleared ? gState.cleared[globalIdx].stars : 0;
 
       const shapeClass = node.isChallenge
-        ? 'w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-2xl rotate-3'
-        : 'w-14 h-14 sm:w-16 sm:h-16 rounded-full';
+        ? 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl rotate-3'
+        : 'w-11 h-11 sm:w-12 sm:h-12 rounded-full';
       const innerRotate = node.isChallenge ? '-rotate-3' : '';
 
       let nodeStyle = 'bg-slate-200 border-slate-300 text-slate-400';
@@ -3415,14 +3511,18 @@ const UI = {
         ? `<div class="absolute -top-10 sm:-top-11 left-1/2 -translate-x-1/2 pointer-events-none z-20 ${isCleared ? '' : 'char-idle'}">${this.getChallengeDinoSceneSVG(dinoVariant, isCleared)}</div>`
         : '';
 
+      const labelPosClass = labelOnLeft
+        ? 'right-full mr-2 sm:mr-2.5 text-right'
+        : 'left-full ml-2 sm:ml-2.5 text-left';
+
       nodesHtml += `
         <div id="map-node-wrap-${globalIdx}"
-             style="left: ${leftPct}%; top: ${pos.y}px; transform: translate(-50%, -50%);"
+             style="left: ${pos.x}px; top: ${pos.y}px; transform: translate(-50%, -50%);"
              class="absolute z-10 flex flex-col items-center">
           ${challengeBossHtml}
           <button id="map-node-btn-${globalIdx}"
                   onclick="App.handleMapNodeClick(${globalIdx})"
-                  title="${isCleared ? '已過關，點擊可重複挑戰' : (isUnlocked ? '點擊開始闖關' : '尚未解鎖')}"
+                  title="${landmark.name}｜${isCleared ? '已過關，點擊可重複挑戰' : (isUnlocked ? '點擊開始闖關' : '尚未解鎖')}"
                   class="btn-game relative ${shapeClass} border-4 ${nodeStyle} flex items-center justify-center focus:outline-none cursor-pointer ${isUnlocked ? 'hover:scale-110 transition-transform' : ''}">
             <div class="${innerRotate} flex flex-col items-center justify-center leading-none">
               ${node.isChallenge ? '<span class="text-xs -mb-0.5">👑</span>' : ''}
@@ -3431,6 +3531,13 @@ const UI = {
             ${!isUnlocked ? '<span class="absolute -top-2 -right-2 text-xs bg-white rounded-full w-6 h-6 flex items-center justify-center shadow border border-slate-200">🔒</span>' : ''}
             ${isCleared && !hasRetry ? '<span class="absolute -top-2 -right-2 text-[11px] bg-white text-emerald-600 rounded-full w-6 h-6 flex items-center justify-center shadow border border-emerald-300" title="可重複點選挑戰">🔄</span>' : ''}
             ${hasRetry ? '<span class="absolute -top-2 -left-2 text-xs bg-rose-500 text-white rounded-full w-6 h-6 flex items-center justify-center shadow animate-bounce" title="有上次錯題待復仇">🔥</span>' : ''}
+          </button>
+
+          <!-- 關卡下方的城市／景點名稱標註（完整顯示不裁切） -->
+          <button onclick="WorldMaps.openLandmarkModal(${grade}, ${semester}, ${localIdx})"
+                  title="點擊查看「${landmark.name}」真實照片與介紹"
+                  class="map-landmark-tag mt-1 bg-white/95 hover:bg-amber-50 border-2 border-slate-800 rounded-lg px-2 py-0.5 shadow-md whitespace-nowrap cursor-pointer transition hover:scale-105">
+            <span class="text-[11px] sm:text-xs font-black text-slate-800">📍${landmark.name}</span>
           </button>
           ${isCleared ? `<button onclick="App.handleMapNodeClick(${globalIdx})" class="mt-1 text-xs tracking-tighter bg-white/95 hover:bg-amber-50 px-2 py-0.5 rounded-full shadow-sm border border-amber-200 cursor-pointer transition" title="點擊重複挑戰">${'⭐'.repeat(stars)}</button>` : ''}
         </div>
@@ -3445,25 +3552,34 @@ const UI = {
       App.pendingMoveAnim.semester === semester
     );
     const charStartGlobalIdx = hasPendingAnim ? App.pendingMoveAnim.fromIdx : latestUnlocked;
-    const charPos = this.getMapNodeCoords(charStartGlobalIdx - startIdx);
-    const charLeftPct = (charPos.x / svgW) * 100;
+    const charPos = this.getMapNodeCoords(charStartGlobalIdx - startIdx, grade, semester);
+    this.mapZoom = this.getDefaultMapZoom();
+    const initZoom = this.mapZoom;
+    const scaledW = Math.round(svgW * initZoom);
+    const scaledH = Math.round(svgH * initZoom);
 
     main.innerHTML = `
       <div class="max-w-4xl mx-auto flex flex-col gap-2.5 sm:gap-3 animate-pop">
         <!-- 頂部學期標題與切換（手機精簡排成兩端對齊） -->
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="text-xl sm:text-2xl shrink-0">${semester === 1 ? '🌿' : '🌸'}</span>
+            <span class="text-2xl sm:text-3xl shrink-0">${worldMap.flag}</span>
             <div class="min-w-0">
               <h2 class="text-base sm:text-xl lg:text-2xl font-black text-slate-800 truncate">
-                ${meta.name}・${semester === 1 ? '上學期' : '下學期'}地圖
+                ${meta.name}・${semester === 1 ? '上學期' : '下學期'}（${worldMap.country}地圖）
               </h2>
-              <p class="text-[11px] sm:text-xs font-bold text-slate-500 hidden sm:block">${meta.publisher} ｜ 點擊已解鎖序號即可開始或重複挑戰</p>
+              <p class="text-[11px] sm:text-xs font-bold text-slate-500 hidden sm:block">點擊已解鎖關卡開始挑戰，或按「？」查看真實景點照片與介紹</p>
             </div>
           </div>
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button id="btn-map-landmark-help"
+                    onclick="WorldMaps.openLandmarkModal(${grade}, ${semester}, (App.selectedStageIdx % STAGES_PER_SEMESTER))"
+                    title="查看目前關卡真實景點照片與介紹"
+                    class="btn-game w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 rounded-full sm:rounded-xl bg-amber-400 hover:bg-amber-500 border-2 border-slate-800 text-slate-900 text-sm font-black shadow flex items-center justify-center gap-1">
+              <span class="text-base leading-none">？</span><span class="hidden sm:inline text-xs sm:text-sm">景點介紹</span>
+            </button>
             <button onclick="App.openGradeMap(${grade}, ${semester === 1 ? 2 : 1})" class="btn-game px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 border-2 border-sky-300 text-sky-800 text-xs sm:text-sm font-black">
-              切換${semester === 1 ? '下學期 🌸' : '上學期 🌿'}
+              切換${semester === 1 ? '下學期' : '上學期'} ${WorldMaps.getMap(grade, semester === 1 ? 2 : 1).flag}
             </button>
             <button onclick="App.goBack()" class="hidden sm:inline-flex btn-game px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-700 text-xs sm:text-sm font-black">
               ⬅️ 返回上一層
@@ -3474,24 +3590,40 @@ const UI = {
         <!-- 固定於地圖正上方的「開始闖關」資訊列（不隨下方地圖捲動） -->
         <div id="map-info-panel" class="bg-white rounded-3xl p-3.5 sm:p-5 border-4 border-sky-300 shadow-md shrink-0"></div>
 
-        <!-- 獨立捲動的地圖視窗（使用 dvh 適配手機與平板各種螢幕高度） -->
-        <div id="map-scroll-container" class="map-scroll-area relative w-full overflow-y-auto rounded-3xl border-4 border-white shadow-xl ${semester === 1 ? 'map-bg-sem1' : 'map-bg-sem2'}">
-          <div id="map-stage-canvas" class="relative mx-auto w-full max-w-[600px]" style="height: ${svgH}px;">
-            <svg viewBox="0 0 ${svgW} ${svgH}" class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none">
-              <path d="${pathAll}" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="18" stroke-linecap="round" />
-              <path d="${pathAll}" fill="none" stroke="#94a3b8" stroke-width="6" stroke-dasharray="12 10" stroke-linecap="round" />
-              <path d="${pathCleared}" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round" />
-            </svg>
+        <!-- 獨立 2D 捲動的真實比例國家地圖視窗（支援手機／平板雙向拖曳與縮放） -->
+        <div class="relative">
+          <!-- 浮動縮放與置中工具列（針對手機／平板單手操作最佳化） -->
+          <div class="absolute top-2.5 left-2.5 z-30 flex items-center gap-1 bg-white/92 backdrop-blur-sm border-2 border-slate-300 rounded-2xl p-1 shadow-md">
+            <button onclick="UI.setMapZoom(UI.mapZoom - 0.15)" class="btn-game w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-sm flex items-center justify-center" title="縮小地圖">➖</button>
+            <span id="map-zoom-label" class="px-1.5 text-[11px] font-black text-slate-700 min-w-[40px] text-center">${Math.round(initZoom * 100)}%</span>
+            <button onclick="UI.setMapZoom(UI.mapZoom + 0.15)" class="btn-game w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-sm flex items-center justify-center" title="放大地圖">➕</button>
+            <button onclick="UI.centerMapOnCurrent()" class="btn-game px-2 h-8 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-black text-xs flex items-center justify-center gap-0.5" title="回到目前關卡">🎯</button>
+          </div>
 
-            <!-- 關卡序號節點 -->
-            ${nodesHtml}
+          <div id="map-scroll-container" class="map-scroll-area relative w-full overflow-auto rounded-3xl border-4 border-white shadow-xl" style="background: ${worldMap.seaMid};">
+            <div id="map-zoom-holder" class="relative mx-auto" style="width: ${scaledW}px; height: ${scaledH}px;">
+              <div id="map-stage-canvas" data-base-w="${svgW}" data-base-h="${svgH}" class="relative origin-top-left" style="width: ${svgW}px; height: ${svgH}px; transform: scale(${initZoom});">
+                <!-- 世界各國漫畫版真實形狀國土底圖 -->
+                ${WorldMaps.renderCartoonMapSVG(grade, semester, svgW, svgH)}
 
-            <!-- 可愛Ｑ版小冒險家角色（pointer-events-none 不遮擋點擊） -->
-            <div id="map-adventurer"
-                 style="left: ${charLeftPct}%; top: ${charPos.y - 46}px; transform: translate(-50%, -50%);"
-                 class="absolute z-20 pointer-events-none">
-              <div id="map-adventurer-inner" class="char-idle">
-                ${this.getAdventurerSVG()}
+                <!-- 關卡前進路線 -->
+                <svg viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" class="absolute inset-0 pointer-events-none">
+                  <path d="${pathAll}" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="14" stroke-linecap="round" />
+                  <path d="${pathAll}" fill="none" stroke="#64748b" stroke-width="5" stroke-dasharray="10 10" stroke-linecap="round" />
+                  <path d="${pathCleared}" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" />
+                </svg>
+
+                <!-- 關卡序號節點 -->
+                ${nodesHtml}
+
+                <!-- 可愛Ｑ版小冒險家角色（pointer-events-none 不遮擋點擊） -->
+                <div id="map-adventurer"
+                     style="left: ${charPos.x}px; top: ${charPos.y - 46}px; transform: translate(-50%, -50%);"
+                     class="absolute z-20 pointer-events-none">
+                  <div id="map-adventurer-inner" class="char-idle">
+                    ${this.getAdventurerSVG()}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3501,11 +3633,13 @@ const UI = {
 
     this.renderMapInfoPanel(grade, App.selectedStageIdx);
 
-    // 自動捲動地圖到角色所在位置
+    // 自動 2D 置中捲動地圖到角色所在位置（依目前縮放比例計算）
     setTimeout(() => {
       const scroller = document.getElementById('map-scroll-container');
       if (scroller) {
-        scroller.scrollTop = Math.max(0, charPos.y - scroller.clientHeight * 0.48);
+        const z = this.mapZoom || 1;
+        scroller.scrollLeft = Math.max(0, charPos.x * z - scroller.clientWidth * 0.5);
+        scroller.scrollTop = Math.max(0, charPos.y * z - scroller.clientHeight * 0.48);
       }
       if (hasPendingAnim) {
         const anim = App.pendingMoveAnim;
@@ -3524,7 +3658,11 @@ const UI = {
     const isCleared = isUnlocked && Boolean(gState.cleared[stageIdx]);
     const hasRetry = isUnlocked && Boolean(gState.retries[stageIdx]);
     const clearCount = isCleared ? (gState.cleared[stageIdx].clearCount || 1) : 0;
-    const localNum = (stageIdx % STAGES_PER_SEMESTER) + 1;
+    const semester = stageIdx < STAGES_PER_SEMESTER ? 1 : 2;
+    const localIdx = stageIdx % STAGES_PER_SEMESTER;
+    const localNum = localIdx + 1;
+    const worldMap = WorldMaps.getMap(grade, semester);
+    const landmark = WorldMaps.getStageLandmark(grade, semester, localIdx);
 
     infoEl.innerHTML = `
       <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4">
@@ -3533,11 +3671,19 @@ const UI = {
             <span class="px-2.5 py-0.5 rounded-xl text-[11px] sm:text-xs font-black ${node.isChallenge ? 'bg-amber-500 text-white' : 'bg-sky-500 text-white'}">
               ${node.isChallenge ? '👑 綜合挑戰' : `第 ${localNum} 關`}
             </span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl text-[11px] sm:text-xs font-black border ${worldMap.badgeBg}">
+              ${worldMap.flag} ${landmark.name}
+            </span>
+            <button onclick="WorldMaps.openLandmarkModal(${grade}, ${semester}, ${localIdx})"
+                    title="查看「${landmark.name}」真實照片與介紹"
+                    class="w-6 h-6 rounded-full bg-amber-400 hover:bg-amber-500 border-2 border-slate-800 text-slate-900 text-xs font-black inline-flex items-center justify-center shadow-sm transition hover:scale-110">
+              ？
+            </button>
             ${isCleared ? `<span class="text-[11px] sm:text-xs font-bold text-emerald-700">✅ 過關 ${clearCount} 次（最高 ${gState.cleared[stageIdx].bestScore} 分）</span>` : ''}
             ${hasRetry ? '<span class="text-[11px] sm:text-xs font-bold text-rose-600">🔥 含上次錯題必考</span>' : ''}
           </div>
           <h4 class="text-sm sm:text-lg font-black text-slate-800 leading-snug break-words">${node.title}</h4>
-          <p class="text-[11px] sm:text-xs font-bold text-slate-500 hidden sm:block">💡 提示：所有已過關（🔄）的關卡隨時都能重複點選挑戰！</p>
+          <p class="text-[11px] sm:text-xs font-bold text-slate-500 hidden sm:block">💡 提示：點擊「？」或地圖上的景點名稱，可以欣賞真實景點照片與介紹喔！</p>
         </div>
 
         ${isUnlocked
@@ -3560,9 +3706,8 @@ const UI = {
     const scroller = document.getElementById('map-scroll-container');
     if (!charEl || !canvasEl) return;
 
-    const svgW = 600;
-    const p1 = this.getMapNodeCoords(fromLocal);
-    const p2 = this.getMapNodeCoords(toLocal);
+    const p1 = this.getMapNodeCoords(fromLocal, App.currentGrade, App.currentSemester);
+    const p2 = this.getMapNodeCoords(toLocal, App.currentGrade, App.currentSemester);
     const midY = (p1.y + p2.y) / 2;
     const facingLeft = p2.x < p1.x;
 
@@ -3580,12 +3725,14 @@ const UI = {
         const y = (u * u * u) * p1.y + 3 * (u * u) * t * midY + 3 * u * (t * t) * midY + (t * t * t) * p2.y;
         const jumpArc = Math.sin(t * Math.PI) * 34;
 
-        charEl.style.left = `${(x / svgW) * 100}%`;
+        charEl.style.left = `${x}px`;
         charEl.style.top = `${y - 46 - jumpArc}px`;
         charEl.style.transform = `translate(-50%, -50%) scaleX(${facingLeft ? -1 : 1})`;
 
         if (scroller) {
-          scroller.scrollTop = Math.max(0, y - scroller.clientHeight * 0.48);
+          const z = this.mapZoom || 1;
+          scroller.scrollLeft = Math.max(0, x * z - scroller.clientWidth * 0.5);
+          scroller.scrollTop = Math.max(0, y * z - scroller.clientHeight * 0.48);
         }
 
         if (now - lastSparkle > 110 && t < 0.95) {
@@ -3593,7 +3740,7 @@ const UI = {
           const sp = document.createElement('span');
           sp.className = 'map-sparkle';
           sp.textContent = Math.random() > 0.5 ? '✨' : '⭐';
-          sp.style.left = `${(x / svgW) * 100}%`;
+          sp.style.left = `${x}px`;
           sp.style.top = `${y - 20}px`;
           canvasEl.appendChild(sp);
           setTimeout(() => sp.remove(), 680);
@@ -3738,6 +3885,7 @@ const UI = {
               <p class="text-xs sm:text-sm font-bold leading-relaxed">
                 正確答案：${q.answer}<br/>解析：${q.explanation}
               </p>
+              ${typeof MathExplainer !== 'undefined' ? MathExplainer.renderContainer(q) : ''}
             </div>
             <button onclick="App.nextQuestion()" class="btn-game w-full py-3.5 sm:py-4 rounded-2xl ${qz.hearts <= 0 ? 'btn-3d-rose' : 'btn-3d-green'} text-white font-black text-base sm:text-lg">
               ${qz.hearts <= 0 ? '查看挑戰結果 ➔' : (qz.currentQ + 1 >= total ? '完成本關！查看成績 🏆' : '下一題 ➔')}

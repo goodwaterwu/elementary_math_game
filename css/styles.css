@@ -29,6 +29,7 @@ button, a {
   max-height: 680px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
 }
 @media (min-width: 640px) {
   .map-scroll-area {
@@ -189,6 +190,26 @@ button, a {
               linear-gradient(180deg, #ffedd5 0%, #fce7f3 52%, #e0e7ff 100%);
 }
 
+/* 建構式數學動畫解說視覺元件 */
+.exp-box {
+  border-width: 2px;
+  border-radius: 0.75rem;
+  padding: 0.4rem 0.65rem;
+  text-align: center;
+}
+.exp-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+}
+
+/* 漫畫風地圖景點標籤 */
+.map-landmark-tag {
+  box-shadow: 2px 3px 0 rgba(15, 23, 42, 0.85);
+}
+
 /* 自訂捲軸 */
 ::-webkit-scrollbar {
   width: 8px;
@@ -212,6 +233,9 @@ button, a {
   line-height: 1.68;
   margin: 0 0.03em;
   pointer-events: none;
+}
+header .zy-char {
+  line-height: 1.25;
 }
 .zy-han {
   display: inline-block;
