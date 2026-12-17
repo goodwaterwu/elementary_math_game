@@ -1,7 +1,7 @@
 /**
  * @brief Cache version identifier for the Math Adventure Island service worker.
  */
-const CACHE_NAME = 'math-adventure-island-v14';
+const CACHE_NAME = 'math-adventure-island-v15';
 
 /**
  * @brief Core application shell assets pre-cached on service worker installation.
@@ -9,11 +9,12 @@ const CACHE_NAME = 'math-adventure-island-v14';
 const ASSETS = [
   './',
   './index.html',
-  './css/styles.css?v=14',
-  './js/world-maps.js?v=14',
-  './js/math-explainer.js?v=14',
-  './js/app.js?v=14',
-  './js/zhuyin-extra.js?v=14',
+  './css/styles.css?v=15',
+  './js/world-maps.js?v=15',
+  './js/math-explainer.js?v=15',
+  './js/exam-questions.js?v=15',
+  './js/app.js?v=15',
+  './js/zhuyin-extra.js?v=15',
   './js/cloud-storage.js',
   './manifest.json',
   './icons/icon-192.png',

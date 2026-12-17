@@ -11,6 +11,7 @@
 const MathExplainer = {
   /** @brief Active step-by-step playback state. */
   _state: {
+    playbackId: 0,
     steps: [],
     currentStep: 0,
     isPlaying: false,
@@ -23,6 +24,7 @@ const MathExplainer = {
    * @brief Stop any ongoing animation timer and Web Speech API narration.
    */
   stop() {
+    this._state.playbackId++;
     if (this._state.timerId) {
       clearTimeout(this._state.timerId);
       this._state.timerId = null;
@@ -47,6 +49,7 @@ const MathExplainer = {
    * @brief Toggle voice narration on or off for constructive math explanations.
    */
   toggleVoice() {
+    this.stop();
     this._state.voiceEnabled = !this._state.voiceEnabled;
     if (!this._state.voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -62,19 +65,24 @@ const MathExplainer = {
    * @param {Function} onDone Callback invoked when speech completes or cannot play.
    */
   _speak(text, onDone) {
+    const playbackId = this._state.playbackId;
+    const finish = () => { if (playbackId === this._state.playbackId) onDone(); };
+    const readingTime = Math.max(4000, String(text).length * 260);
     const isMuted = typeof AudioEngine !== 'undefined' && AudioEngine.muted;
     if (!this._state.voiceEnabled || isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      this._state.timerId = setTimeout(onDone, 3400);
+      this._state.timerId = setTimeout(finish, readingTime);
       return;
     }
 
     try {
       window.speechSynthesis.cancel();
       const cleanText = String(text)
+        .replace(/(\d+)\/(\d+)/g, (_, numerator, denominator) => `${denominator}分之${numerator}`)
+        .replace(/(\d+(?:\.\d+)?)%/g, '百分之$1')
         .replace(/×/g, '乘以')
         .replace(/÷/g, '除以')
         .replace(/\+/g, '加')
-        .replace(/−|-/g, '減')
+        .replace(/[−－-]/g, '減')
         .replace(/＝|=/g, '等於')
         .replace(/⋯/g, '餘')
         .replace(/[「」『』～]/g, ' ');
@@ -85,26 +93,27 @@ const MathExplainer = {
 
       let finished = false;
       const doneOnce = () => {
-        if (finished) return;
+        if (finished || playbackId !== this._state.playbackId) return;
         finished = true;
         if (this._state.timerId) {
           clearTimeout(this._state.timerId);
           this._state.timerId = null;
         }
-        onDone();
+        finish();
       };
 
-      utter.onend = () => {
-        this._state.timerId = setTimeout(doneOnce, 550);
+      const scheduleDone = delay => {
+        if (finished || playbackId !== this._state.playbackId) return;
+        clearTimeout(this._state.timerId);
+        this._state.timerId = setTimeout(doneOnce, delay);
       };
-      utter.onerror = () => {
-        this._state.timerId = setTimeout(doneOnce, 2200);
-      };
+      utter.onend = () => scheduleDone(550);
+      utter.onerror = () => scheduleDone(readingTime);
 
       this._state.timerId = setTimeout(doneOnce, Math.max(5500, cleanText.length * 380));
       window.speechSynthesis.speak(utter);
     } catch (_) {
-      this._state.timerId = setTimeout(onDone, 3000);
+      this._state.timerId = setTimeout(finish, readingTime);
     }
   },
 
@@ -171,50 +180,225 @@ const MathExplainer = {
    * @return {Array<{badge: string, title: string, teacherSay: string, voice: string, visualHtml: string}>} Ordered steps.
    */
   buildSteps(q) {
-    const exprSource = `${q.explanation || ''} ${q.text || ''}`;
+    const intro = this._lessonStep('讀懂問題', '先說說看：題目要我們找什麼？',
+      `我們一起讀題：「${q.text}」。先用自己的話說出要找的量或特徵，再往下一步。`, q.text);
+    if (Array.isArray(q.lessonSteps) && q.lessonSteps.length) {
+      return [intro, ...q.lessonSteps.map((step, i) => this._lessonStep(
+        `老師引導 ${i + 1}`, step.title, step.teacherSay, step.board
+      ))];
+    }
+    // Only dispatch on a complete question expression, never an intermediate equation.
+    const match = String(q.text).match(/^\s*(\d+)\s*([+−－×÷-])\s*(\d+)\s*=\s*[？?]\s*$/);
+    let steps;
+    if (match) {
+      const a = Number(match[1]), b = Number(match[3]), op = match[2];
+      if (op === '+' && a > 0 && b > 0 && a + b <= 120) steps = this._buildAdditionSteps(a, b, a + b, q);
+      if (['-', '−', '－'].includes(op) && a >= b && a <= 120 && b > 0) steps = this._buildSubtractionSteps(a, b, a - b, q);
+      if (op === '×' && a > 0 && b > 0 && a <= 12 && b <= 9) steps = this._buildMultiplicationSteps(a, b, a * b, q);
+    }
+    if (!steps) steps = this._buildReasoningSteps(q);
+    return [intro, ...steps];
+  },
 
-    const addMatch = exprSource.match(/(\d+)\s*\+\s*(\d+)\s*=\s*(\d+)/);
-    if (addMatch) {
-      const a = parseInt(addMatch[1], 10);
-      const b = parseInt(addMatch[2], 10);
-      const sum = parseInt(addMatch[3], 10);
-      if (a + b === sum && a > 0 && b > 0 && sum <= 200) {
-        return this._buildAdditionSteps(a, b, sum, q);
+  /** Escape lesson text before inserting it into the whiteboard. */
+  _escape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+  },
+
+  /** Create one spoken teaching action and its matching written representation. */
+  _lessonStep(badge, title, teacherSay, board) {
+    return { badge, title, teacherSay, voice: teacherSay,
+      visualHtml: `<div class="bg-white border-2 border-indigo-200 rounded-xl p-3 text-sm font-bold whitespace-pre-line break-words">${this._escape(board)}</div>` };
+  },
+
+  /** Draw every equal part of a fraction as a strip of the same total length. */
+  _fractionStrip(numerator, denominator) {
+    const strips = Array.from({ length: Math.max(1, Math.ceil(numerator / denominator)) }, (_, row) => {
+      const parts = Array.from({ length: denominator }, (_, i) =>
+        `<rect x="${i * 240 / denominator}" y="0" width="${240 / denominator}" height="24" fill="${row * denominator + i < numerator ? '#38bdf8' : '#ffffff'}" stroke="#475569" />`).join('');
+      return `<svg class="max-w-full my-1" width="240" height="26" viewBox="-1 -1 242 26" role="img" aria-label="${Math.min(denominator, Math.max(0, numerator - row * denominator))}/${denominator}">${parts}</svg>`;
+    }).join('');
+    return `<div class="my-2 text-center"><div>${numerator}/${denominator}</div>${strips}</div>`;
+  },
+
+  /** Expand verified numeric equations in calculation order without evaluating code. */
+  _numericWorking(explanation) {
+    const working = [];
+    const equations = String(explanation).matchAll(/(?:^|[^\d./])([\d.()（）+−－×÷* \-]+)\s*[=＝]\s*(\d+(?:\.\d+)?)/g);
+    for (const match of equations) {
+      const source = match[1].replace(/（/g, '(').replace(/）/g, ')').replace(/[−－]/g, '-');
+      const tokens = source.match(/\d+(?:\.\d+)?|[()+×÷*\-]/g) || [];
+      if (tokens.join('') !== source.replace(/\s/g, '')) continue;
+      let index = 0;
+      const operations = [];
+      const clean = value => Number(value.toPrecision(12));
+      const primary = () => {
+        if (tokens[index] === '(') {
+          index++;
+          const value = sum();
+          if (tokens[index++] !== ')') throw new Error('Unclosed group');
+          return value;
+        }
+        if (!/^\d/.test(tokens[index] || '')) throw new Error('Expected number');
+        return Number(tokens[index++]);
+      };
+      const calculate = (left, op, right) => {
+        const result = clean(op === '+' ? left + right : op === '-' ? left - right : op === '÷' ? left / right : left * right);
+        if (!Number.isFinite(result)) throw new Error('Invalid result');
+        operations.push(`${left} ${op} ${right} = ${result}`);
+        return result;
+      };
+      const product = () => {
+        let value = primary();
+        while (['×', '*', '÷'].includes(tokens[index])) {
+          const op = tokens[index++];
+          value = calculate(value, op, primary());
+        }
+        return value;
+      };
+      const sum = () => {
+        let value = product();
+        while (['+', '-'].includes(tokens[index])) {
+          const op = tokens[index++];
+          value = calculate(value, op, product());
+        }
+        return value;
+      };
+      try {
+        const result = sum();
+        if (index === tokens.length && Math.abs(result - Number(match[2])) < 0.000001 && operations.length > 1) {
+          working.push(...operations);
+        }
+      } catch (_) {
+        // Non-numeric relationships continue through the original explanation.
       }
     }
+    return working;
+  },
 
-    const subMatch = exprSource.match(/(\d+)\s*[-－−]\s*(\d+)\s*=\s*(\d+)/);
-    if (subMatch) {
-      const a = parseInt(subMatch[1], 10);
-      const b = parseInt(subMatch[2], 10);
-      const diff = parseInt(subMatch[3], 10);
-      if (a - b === diff && a > 0 && b > 0 && a <= 200) {
-        return this._buildSubtractionSteps(a, b, diff, q);
+  /** Build a lesson from the question's own conditions and verified explanation. */
+  _buildReasoningSteps(q) {
+    const text = String(q.text || '');
+    const steps = [];
+    const add = (badge, title, say, board) => steps.push(this._lessonStep(badge, title, say, board));
+    const expression = text.match(/^\s*(\d+(?:\.\d+)?)\s*([+−－×÷-])\s*(\d+(?:\.\d+)?)\s*=\s*[？?]\s*$/);
+    const commonNumber = text.match(/^(\d+) 和 (\d+) 的(最大公因數|最小公倍數)/);
+    const split = text.match(/^(\d+) 可以分成 (\d+) 和/);
+    const fraction = text.match(/^(\d+)\/(\d+)\s*([+−×÷-])\s*(\d+)\/(\d+)\s*=\s*[？?]$/);
+    if (commonNumber) {
+      const a = Number(commonNumber[1]), b = Number(commonNumber[2]);
+      const factors = commonNumber[3] === '最大公因數';
+      if (factors) {
+        const list = n => Array.from({ length: n }, (_, i) => i + 1).filter(i => n % i === 0);
+        const left = list(a), right = list(b), shared = left.filter(n => right.includes(n));
+        add('具體分組', '哪些組數可以剛好分完？', `把 ${a} 個物品平均分組，不能剩下。每一個可以整除的組數，就是 ${a} 的因數。我們先列出來。`, `${a} 的因數：${left.join('、')}`);
+        add('對照兩組', '另一個數也用相同的方法試', `現在對 ${b} 做一樣的分組。把兩邊都能整除的數圈起來，這些才是公因數。`, `${b} 的因數：${right.join('、')}\n共同的因數：${shared.join('、')}`);
+        add('回到問題', '題目要的是共同因數中最大的', '共同因數可能不只一個。由小排到大，選最後一個，再檢查兩個數都能被它整除。', `最大的共同因數：${shared.at(-1)}`);
+      } else {
+        let candidate = Math.max(a, b);
+        while (candidate % a || candidate % b) candidate += Math.max(a, b);
+        const multiples = n => Array.from({ length: candidate / n }, (_, i) => (i + 1) * n);
+        add('具體累加', '先找第一個數的倍數', `想像每包有 ${a} 個，拿 1 包、2 包、3 包，一次增加 ${a}，我們沿著數線向前跳。`, `${a} 的倍數：${multiples(a).join('、')}`);
+        add('對照兩組', '再找第二個數的倍數', `換成每包 ${b} 個，一次增加 ${b}。對照兩條數線，看第一次在哪一個正數位置相遇。`, `${b} 的倍數：${multiples(b).join('、')}`);
+        add('回到問題', '找第一次共同到達的位置', `第一次共同到達 ${candidate}，就是最小公倍數。可以分別用 ${a} 和 ${b} 整除，兩邊都不剩。`, `${candidate} ÷ ${a} = ${candidate / a}\n${candidate} ÷ ${b} = ${candidate / b}`);
       }
-    }
-
-    const mulMatch = exprSource.match(/(\d+)\s*[×xX*]\s*(\d+)\s*=\s*(\d+)/);
-    if (mulMatch) {
-      const a = parseInt(mulMatch[1], 10);
-      const b = parseInt(mulMatch[2], 10);
-      const prod = parseInt(mulMatch[3], 10);
-      if (a * b === prod && a > 0 && b > 0 && prod <= 500) {
-        return this._buildMultiplicationSteps(a, b, prod, q);
+    } else if (split) {
+      const total = Number(split[1]), known = Number(split[2]);
+      add('具體分物', '先擺出全部，再圈出已知的一堆',
+        `先想像桌上有 ${total} 個圓片，把其中 ${known} 個圈成一堆。另一堆還沒數，這才是題目要找的量。全部沒有增加或減少，只是分成兩堆。`,
+        `全部 ${total}\n已知一堆 ${known} ＋ 另一堆 □ = ${total}`);
+      if (total <= 20) steps.at(-1).visualHtml += `<div class="flex justify-center flex-wrap gap-1 mt-2">${Array.from({ length: total }, (_, i) => `<span class="w-4 h-4 rounded-full ${i < known ? 'bg-sky-500' : 'bg-amber-400'}"></span>`).join('')}</div>`;
+      add('建立關係', '從全部拿走已知的一堆',
+        `已知的一堆有 ${known} 個，從全部 ${total} 個中拿開這一堆，剩下的就是另一堆。所以用減法，請先自己算算看。`, `${total} − ${known} = □`);
+      add('合回去檢查', '兩堆合起來有沒有回到全部？',
+        `剩下 ${total - known} 個。把兩堆重新合起來：${known} 加 ${total - known} 等於 ${total}，全部都找回來了。`, `${known} + ${total - known} = ${total}`);
+    } else if (fraction) {
+      const [, n1, d1, op, n2, d2] = fraction;
+      const a = Number(n1), b = Number(d1), c = Number(n2), d = Number(d2);
+      add('具體想像', '把分數想成同一個整體的等份',
+        `想像兩條一樣長的紙帶。一條分成 ${b} 等份取 ${a} 份，另一條分成 ${d} 等份取 ${c} 份。整體一樣大，才可以比較或運算。`, `${a}/${b}：${b} 等份中的 ${a} 份\n${c}/${d}：${d} 等份中的 ${c} 份`);
+      steps.at(-1).visualHtml += this._fractionStrip(a, b) + this._fractionStrip(c, d);
+      if (['+', '-', '−'].includes(op)) {
+        const common = b === d ? b : b * d;
+        const left = a * (common / b), right = c * (common / d);
+        add('統一單位', '先讓每一小份一樣大',
+          `每份大小不同就不能直接合併。我們都改成 ${common} 等份，第一個分數是 ${left}/${common}，第二個是 ${right}/${common}。分子和分母要一起乘相同的數，大小才不變。`, `${a}/${b} = ${left}/${common}\n${c}/${d} = ${right}/${common}`);
+        add('操作份數', '分母保留，只計算取了幾份',
+          `現在每份都是一樣的 ${common} 分之一。我們把份數 ${left} 和 ${right} ${op === '+' ? '合起來' : '相減'}，得到 ${op === '+' ? left + right : left - right} 份；最後再檢查能不能約分。`, `${left} ${op} ${right} = ${op === '+' ? left + right : left - right}\n分母仍是 ${common}`);
+      } else {
+        add('建立關係', '先說明運算的意思，再列式',
+          op === '×' ? `乘上 ${c}/${d}，就是把原來的量再分成 ${d} 等份，取其中 ${c} 份。所以分子乘分子，分母乘分母。` : `除以 ${c}/${d}，是在問原來的量包含幾份 ${c}/${d}。把兩個數都乘 ${d}/${c}，除數變成 1，所以改成乘倒數。`,
+          op === '×' ? `(${a} × ${c}) / (${b} × ${d})` : `${a}/${b} × ${d}/${c}`);
       }
-    }
-
-    const divMatch = exprSource.match(/(\d+)\s*÷\s*(\d+)\s*=\s*(\d+)(?:\s*[⋯...餘]+\s*(\d+))?/);
-    if (divMatch) {
-      const a = parseInt(divMatch[1], 10);
-      const b = parseInt(divMatch[2], 10);
-      const quo = parseInt(divMatch[3], 10);
-      const rem = divMatch[4] ? parseInt(divMatch[4], 10) : 0;
-      if (b > 0 && b * quo + rem === a && a <= 200) {
-        return this._buildDivisionSteps(a, b, quo, rem, q);
+    } else if (expression) {
+      const a = Number(expression[1]), b = Number(expression[3]), op = expression[2];
+      if (['+', '-', '−', '－'].includes(op)) {
+        const places = Math.max((expression[1].split('.')[1] || '').length, (expression[3].split('.')[1] || '').length);
+        const scale = 10 ** places;
+        const left = Math.round(a * scale), right = Math.round(b * scale);
+        const subtract = op !== '+';
+        add('建立位值', '每一位都要和相同單位對齊',
+          places ? `把 1 分成 ${scale} 份，每小份是 ${1 / scale}。${a} 是 ${left} 小份，${b} 是 ${right} 小份。我們先用相同的小份來算。` : '用位值表來排數字：個位對個位，十位對十位，百位對百位。從最右邊開始，每一步只處理一個位值。',
+          places ? `${a} = ${left} × ${1 / scale}\n${b} = ${right} × ${1 / scale}` : `${a} ${op} ${b}\n個 → 十 → 百 → 千`);
+        let carry = 0;
+        const count = String(Math.max(left, right)).length;
+        for (let i = 0; i < count; i++) {
+          const unit = 10 ** i;
+          const x = Math.floor(left / unit) % 10, y = Math.floor(right / unit) % 10;
+          const raw = subtract ? x - carry - y : x + y + carry;
+          const nextCarry = subtract ? Number(raw < 0) : Math.floor(raw / 10);
+          const digit = (raw + 10) % 10;
+          const calculation = subtract ? `${x} − ${carry} − ${y}` : `${x} + ${y} + ${carry}`;
+          add('逐位操作', `處理每份代表 ${unit / scale} 的這一位`,
+            `這一位算 ${calculation}。${subtract && nextCarry ? '不夠減，把左邊一個單位換成這一位的 10 個單位。' : !subtract && nextCarry ? '滿 10 個就換成左邊 1 個單位。' : '這一位可以直接算。'}這一位留下 ${digit}，${nextCarry ? (subtract ? '下一位要記得少 1。' : '向下一位進 1。') : '再看下一位。'}`,
+            `${calculation}${subtract && nextCarry ? ' + 10' : ''} = ${subtract && nextCarry ? raw + 10 : raw}\n這一位記 ${digit}`);
+          carry = nextCarry;
+        }
+        if (!subtract && carry) add('整理進位', '最高位還有進位', '最後多出的一個單位，要放在左邊的新位值上，不能漏掉。', `最高位補上 ${carry}`);
+      } else if (op === '×') {
+        add('具體分組', '每組一樣多，先拆成容易算的部分', `把 ${a} 按位值拆開，每一部分都乘 ${b}，再合起來。每一部分都要算到，不能只乘其中一部分。`, `${a} × ${b}`);
+        const digits = expression[1].replace('.', '').split('');
+        const decimalPlaces = (expression[1].split('.')[1] || '').length;
+        const parts = digits.map((digit, i) => Number(digit) * 10 ** (digits.length - i - 1 - decimalPlaces)).filter(Boolean);
+        const clean = n => Number(n.toPrecision(12));
+        parts.forEach(part => add('分配計算', `先算 ${clean(part)} 這一部分`, `這一部分是 ${clean(part)}，乘 ${b} 得到 ${clean(part * b)}。先記在白板上，等一下把各部分合起來。`, `${clean(part)} × ${b} = ${clean(part * b)}`));
+        add('合併部分', '把剛才各部分的結果合起來', '各部分合起來，才是原來整個數的乘積。請先自己加加看，再核對最後一步。', parts.map(part => clean(part * b)).join(' + '));
+      } else {
+        const places = Math.max((expression[1].split('.')[1] || '').length, (expression[3].split('.')[1] || '').length);
+        const scale = 10 ** places;
+        const total = Math.round(a * scale), group = Math.round(b * scale);
+        add('具體分組', '除法是在問可以分成幾組', `想像總共有 ${a}，每組裝 ${b}。每組必須一樣多，我們要找可以裝滿幾組。`, `總量 ${a} → 每組 ${b} → 幾組？`);
+        if (places) add('統一單位', '一起換成較小的單位', `兩個數都乘 ${scale}，分組的結果不變。只改一個數，分組大小就不對了。`, `${a} ÷ ${b} = ${total} ÷ ${group}`);
+        const quotient = Math.floor(total / group), remainder = total % group;
+        add('試著分配', '先找不超過總量的完整組數', `用乘法試：${group} × ${quotient} = ${group * quotient}，再多一組就是 ${group * (quotient + 1)}，會超過 ${total}。所以完整組有 ${quotient} 組。`, `${group} × ${quotient} ≤ ${total} < ${group} × ${quotient + 1}`);
+        add('檢查剩下', '剩下的量夠再裝一組嗎？', `拿走已經分好的 ${group * quotient}，剩下 ${remainder}。${remainder ? '不足一整組；如果題目要小數商，就把剩下的量繼續細分。' : '沒有剩下，表示剛好分完。'}`, `${total} − ${group * quotient} = ${remainder}`);
       }
+    } else {
+      const rules = [
+        [/分數|分母|分子|\d+\/\d+|約分/, '把同樣大的整體分成一樣大的小份；分母說明分幾份，分子說明取幾份。運算前先確認每份是否一樣大。'],
+        [/面積|體積|周長|圓周|表面積/, '先畫出題目描述的形狀，標上已知長度。周長沿邊走一圈，面積數鋪面的單位，體積數堆起來的單位，先確認題目要哪一種。'],
+        [/速|距離|相遇|公里/, '畫出移動的路線，標上時間和每單位時間走的距離。距離是每段路累積的結果；兩個物體移動時，先看方向。'],
+        [/倍數|公因數|公倍數|因數|質數/, '試著用一樣多的小組排出這些數。能整除的是因數，反覆累加得到倍數；共同的部分要再看題目要最大還是最小。'],
+        [/時|分|秒|公尺|公分|毫米|公斤|公克|公升|毫升|元/, '先把每個數的單位寫出來。不同單位不能直接合併，先想一個大單位可以換成幾個小單位，再決定換算方向。'],
+        [/比|百分|折|%/, '先找誰是比較的基準，把基準看作一整份。用一樣長的小段表示每一份，兩邊改變時要維持相同的比例。'],
+        [/角|圖形|邊|形體|對稱/, '在紙上畫出或想像這個形狀，依序觀察邊、角、面或對摺後的位置，用特徵來判斷。'],
+        [/排隊|第|前面|後面/, '畫一排圓圈，標明從哪一邊開始數。把題目中的人圈起來，注意算人數時是否包含他自己。'],
+        [/平分|平均|每|幾組/, '用圓圈表示物品，再按照題目的分組方式圈起來。先確認已知的是組數還是每組數量，分組時每一組必須符合題意。']
+      ];
+      const rule = rules.find(([pattern]) => pattern.test(text));
+      add('操作與表徵', '先把題目變成看得見的關係', rule ? rule[1] : '把題目中的物品畫成圓圈，或把條件整理成表格。逐一對照題目，先指出已知條件和要找的未知量，再思考它們的關係。', text);
+      add('先想一想', '如果由你來教，你會先做哪一步？', '先不要急著看結果。請指著剛才的圖或條件，說說每個數代表什麼，再想一想可以怎樣列式或判斷。準備好後，按下一步和老師一起核對。', '已知條件 → 圖或關係 → 列式或判斷');
     }
-
-    return this._buildGeneralSteps(q);
+    this._numericWorking(q.explanation).forEach(calculation => add('分步計算', '括號先算，接著先乘除再加減',
+      `現在只做這一個運算：${calculation}。把這個結果放回原來的算式，再繼續下一步。`, calculation));
+    const fragments = String(q.explanation || '').split(/[。；;！!]|[，,](?!\d{3})/u).map(part => part.trim()).filter(Boolean);
+    fragments.forEach((part, i) => add('推理與整理', `一起推導：第 ${i + 1} 個關係`,
+      `${i === 0 ? '回到這題的條件，老師先整理這個關係' : '接著，利用前一步的結果繼續想'}：${part}。請說說這一步的數字或特徵是從題目哪裡來的。`, part));
+    add('回頭檢查', '結果有回答原來的問題嗎？', '把結果放回原題，逐一核對條件。計算題可以用反向運算驗算；圖形和比較題則重新核對特徵。最後確認單位和題目問的一樣，再看答案。', '核對條件 → 檢查計算或特徵 → 確認單位');
+    add('整理答案', '現在，請完整說出你的答案', `根據剛才的推理，這題的答案是 ${q.answer}。請你用自己的話，從題目的條件開始，把剛才的做法再說一次。`, `答案：${q.answer}`);
+    return steps;
   },
 
   /**
@@ -633,58 +817,6 @@ const MathExplainer = {
   },
 
   /**
-   * @brief Build 4-step teacher-style constructive reasoning lesson for general/word problems.
-   * @param {Object} q Question object.
-   * @return {Array<Object>} Constructive explanation steps.
-   */
-  _buildGeneralSteps(q) {
-    const nums = (String(q.text || '').match(/\d+(?:\.\d+)?/g) || []).slice(0, 6);
-    const clueChips = nums.length
-      ? nums.map((n) => `<span class="px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-400 text-amber-950 text-sm font-black">${n}</span>`).join('')
-      : '<span class="px-3 py-1 rounded-xl bg-sky-100 border-2 border-sky-300 text-sky-900 text-xs font-black">仔細觀察題目文字與條件</span>';
-    const expText = q.explanation || '依題目條件一步一步推導即可算出答案。';
-
-    return [
-      {
-        badge: '第一步：當偵探',
-        title: '先圈出題目裡的關鍵線索',
-        teacherSay: '小朋友，看到應用題或圖形題不要緊張！第一步先像小偵探一樣，把題目裡出現的數字和重要條件圈出來。',
-        voice: '小朋友，看到題目不要緊張！第一步先像小偵探一樣，把題目裡的關鍵數字和條件找出來。',
-        visualHtml: `
-          <div class="text-center space-y-1.5">
-            <div class="text-[11px] font-bold text-slate-500">🔍 題目關鍵線索</div>
-            <div class="flex flex-wrap justify-center gap-1.5 animate-pop">${clueChips}</div>
-          </div>
-        `
-      },
-      {
-        badge: '第二步：畫圖思考',
-        title: '跟著老師一步一步拆解思路',
-        teacherSay: `接著我們把線索整理起來思考：${expText}`,
-        voice: `第二步，跟著老師一步一步思考：${expText}`,
-        visualHtml: `
-          <div class="bg-white rounded-xl p-3 border-2 border-indigo-200 text-xs sm:text-sm font-black text-indigo-900 leading-relaxed animate-pop">
-            📝 ${expText}
-          </div>
-        `
-      },
-      {
-        badge: '第三步：核對答案',
-        title: `確認單位與結果：${q.answer}`,
-        teacherSay: `最後一步最重要！再回頭看一次題目問什麼、單位對不對，確認無誤後，答案就是「${q.answer}」囉！`,
-        voice: `最後一步，回頭檢查題目問什麼和單位對不對，正確答案就是 ${q.answer}！你學起來了嗎？`,
-        visualHtml: `
-          <div class="text-center animate-pop">
-            <span class="inline-block px-4 py-1.5 rounded-xl bg-amber-300 border-2 border-amber-500 text-base sm:text-lg font-black text-amber-950">
-              🌟 正確答案：${q.answer}
-            </span>
-          </div>
-        `
-      }
-    ];
-  },
-
-  /**
    * @brief Render the explainer container HTML and bind it to a question.
    * @param {Object} q Question object.
    * @param {string} [containerId='math-explainer-root'] Target DOM element ID.
@@ -792,14 +924,14 @@ const MathExplainer = {
         <div class="h-full bg-gradient-to-r from-sky-400 to-emerald-500 transition-all duration-300" style="width: ${pct}%"></div>
       </div>
 
-      <!-- 教室白板視覺區 -->
+      <!-- Current teaching step. -->
       <div class="rounded-2xl bg-sky-50/75 border-2 border-sky-200 p-3 sm:p-3.5 space-y-2.5">
-        <div class="text-xs sm:text-sm font-black text-sky-900 text-center">${step.title}</div>
+        <div class="text-xs sm:text-sm font-black text-sky-900 text-center">${this._escape(step.title)}</div>
         <div class="py-1 flex justify-center">${step.visualHtml}</div>
-        <!-- 老師對話氣泡 -->
+        <!-- Teacher narration. -->
         <div class="flex items-start gap-2 bg-white rounded-xl border border-amber-200 p-2.5 shadow-sm">
           <span class="text-2xl shrink-0 leading-none">👩‍🏫</span>
-          <p class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">${step.teacherSay}</p>
+          <p class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">${this._escape(step.teacherSay)}</p>
         </div>
       </div>
 

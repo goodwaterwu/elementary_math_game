@@ -936,6 +936,39 @@ const MathUtil = {
     }
     return this.shuffle(Array.from(set));
   },
+  /** Compare numeric choices by value so equivalent fractions cannot both be answers. */
+  choiceKey(value) {
+    const text = String(value).trim();
+    const mixed = text.match(/^(\d+)\s*又\s*(\d+)\/(\d+)\s*(.*)$/);
+    if (mixed) return `${Number((Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3])).toPrecision(12))}|${mixed[4].replace(/\s/g, '')}`;
+    const numeric = text.match(/^(-?\d+(?:\.\d+)?)(?:\/(\d+))?\s*(.*)$/);
+    if (!numeric) return text.replace(/\s/g, '');
+    const number = Number(numeric[1]) / (numeric[2] ? Number(numeric[2]) : 1);
+    return `${Number(number.toPrecision(12))}|${numeric[3].replace(/\s/g, '')}`;
+  },
+  /** Keep exactly four distinct choices, preserving the correct answer and intended mistakes. */
+  makeChoiceOptions(answer, proposed) {
+    const options = [], seen = new Set();
+    const add = value => {
+      const text = String(value).trim(), key = this.choiceKey(text);
+      if (!seen.has(key) && options.length < 4) {
+        seen.add(key);
+        options.push(text);
+      }
+    };
+    add(answer);
+    proposed.forEach(add);
+    const numeric = String(answer).match(/^(-?\d+(?:\.\d+)?)(?:\/(\d+))?\s*(.*)$/);
+    if (numeric) {
+      for (let offset = 1; options.length < 4; offset++) {
+        const value = numeric[2] ? this.makeFracStr(Number(numeric[1]) + offset, Number(numeric[2])) : Number((Number(numeric[1]) + offset).toPrecision(12));
+        add(`${value}${numeric[3] ? ` ${numeric[3]}` : ''}`);
+      }
+    } else {
+      ['題目條件互相矛盾', '沒有任何選項正確', '所有選項都正確'].forEach(add);
+    }
+    return this.shuffle(options);
+  },
   makeFracStr(num, den) {
     const g = this.gcd(num, den);
     num /= g; den /= g;
@@ -952,7 +985,8 @@ function generateQuestionByTopic(topic) {
     key: key || `${topic}|${text}|${answer}`,
     text,
     answer: String(answer),
-    options: MathUtil.shuffle(Array.from(new Set(options.map(String)))),
+    options: MathUtil.makeChoiceOptions(answer, options),
+    topic,
     explanation,
     tag
   });
@@ -964,8 +998,12 @@ function generateQuestionByTopic(topic) {
     return mk(text, ansStr, opts, explanation, key || `${topic}|${text}`, tag);
   };
 
-  // 約 35% 機率優先出「陷阱題」或「生活應用題」（涵蓋 1～6 年級核心單元）
-  if (Math.random() < 0.35) {
+  // Prefer original exam templates while retaining basic calculation practice.
+  if (Math.random() < 0.65) {
+    if (typeof ExamQuestions !== 'undefined') {
+      const exam = ExamQuestions.generate(topic, r, pick);
+      if (exam) return { ...mk(exam.text, exam.answer, exam.options, exam.explanation, '', exam.tag), lessonSteps: exam.lessonSteps };
+    }
     const special = generateSpecialQuestionByTopic(topic, r, pick, mk, mkNum);
     if (special) return special;
   }
@@ -2615,7 +2653,7 @@ function buildStageQuestions(grade, node, retryRecord) {
       if (questions.length < TARGET && !usedKeys.has(fq.key)) {
         questions.push({
           ...fq,
-          options: MathUtil.shuffle(fq.options),
+          options: MathUtil.makeChoiceOptions(fq.answer, fq.options),
           isRetryMust: true
         });
         usedKeys.add(fq.key);
@@ -3048,7 +3086,10 @@ const App = {
         text: q.text,
         answer: q.answer,
         options: q.options,
-        explanation: q.explanation
+        explanation: q.explanation,
+        topic: q.topic,
+        tag: q.tag,
+        lessonSteps: q.lessonSteps
       })),
       prevKeys: qz.questions.map(q => q.key)
     };
@@ -3882,10 +3923,7 @@ const UI = {
               <div class="font-black text-sm sm:text-lg">
                 ${qz.lastCorrect ? '🎉 答對了！太棒了！' : (qz.hearts > 0 ? '💡 答錯囉！還剩最後 1 顆愛心，加油！' : '😢 愛心已用完，本關挑戰失敗')}
               </div>
-              <p class="text-xs sm:text-sm font-bold leading-relaxed">
-                正確答案：${q.answer}<br/>解析：${q.explanation}
-              </p>
-              ${typeof MathExplainer !== 'undefined' ? MathExplainer.renderContainer(q) : ''}
+              ${typeof MathExplainer !== 'undefined' ? MathExplainer.renderContainer(q) : `<p class="text-xs sm:text-sm font-bold leading-relaxed">正確答案：${q.answer}<br/>解析：${q.explanation}</p>`}
             </div>
             <button onclick="App.nextQuestion()" class="btn-game w-full py-3.5 sm:py-4 rounded-2xl ${qz.hearts <= 0 ? 'btn-3d-rose' : 'btn-3d-green'} text-white font-black text-base sm:text-lg">
               ${qz.hearts <= 0 ? '查看挑戰結果 ➔' : (qz.currentQ + 1 >= total ? '完成本關！查看成績 🏆' : '下一題 ➔')}
