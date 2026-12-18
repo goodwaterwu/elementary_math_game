@@ -339,7 +339,94 @@ const ZhuyinEngine = {
     }
   },
 
+  /**
+   * @brief Whether Zhuyin phonetic annotations are currently displayed (off by default).
+   */
+  enabled: false,
+
+  /**
+   * @brief LocalStorage key used to persist the Zhuyin display preference.
+   */
+  STORAGE_KEY: 'math_adventure_zhuyin_enabled_v1',
+
+  /**
+   * @brief Load the persisted Zhuyin display preference, defaulting to disabled.
+   * @return True when Zhuyin should be shown; false when hidden.
+   */
+  loadPreference() {
+    try {
+      const saved = window.localStorage.getItem(this.STORAGE_KEY);
+      this.enabled = saved === 'true' || saved === '1';
+    } catch (_) {
+      this.enabled = false;
+    }
+    return this.enabled;
+  },
+
+  /**
+   * @brief Synchronize all Zhuyin toggle buttons with the current enabled state.
+   */
+  updateToggleButtons() {
+    document.querySelectorAll('.js-btn-zhuyin').forEach((btn) => {
+      btn.setAttribute('aria-pressed', this.enabled ? 'true' : 'false');
+      btn.title = this.enabled ? '切換注音顯示（目前：開啟）' : '切換注音顯示（目前：關閉）';
+      btn.classList.toggle('bg-sky-100', this.enabled);
+      btn.classList.toggle('hover:bg-sky-200', this.enabled);
+      btn.classList.toggle('border-sky-400', this.enabled);
+      btn.classList.toggle('text-sky-900', this.enabled);
+      btn.classList.toggle('bg-slate-100', !this.enabled);
+      btn.classList.toggle('hover:bg-slate-200', !this.enabled);
+      btn.classList.toggle('border-slate-300', !this.enabled);
+      btn.classList.toggle('text-slate-600', !this.enabled);
+      const stateBadge = btn.querySelector ? btn.querySelector('.js-zhuyin-state') : null;
+      if (stateBadge) {
+        stateBadge.textContent = this.enabled ? '開' : '關';
+        stateBadge.classList.toggle('bg-sky-500', this.enabled);
+        stateBadge.classList.toggle('text-white', this.enabled);
+        stateBadge.classList.toggle('bg-slate-200', !this.enabled);
+        stateBadge.classList.toggle('text-slate-600', !this.enabled);
+      }
+    });
+  },
+
+  /**
+   * @brief Apply the current Zhuyin visibility state to the document body and toggle controls.
+   */
+  applyState() {
+    if (document.body) {
+      document.body.classList.toggle('zhuyin-off', !this.enabled);
+    }
+    this.updateToggleButtons();
+  },
+
+  /**
+   * @brief Set whether Zhuyin annotations are displayed across the page.
+   * @param enabled Desired visibility state.
+   * @param options Optional settings object; set silent=true to skip toast feedback.
+   */
+  setEnabled(enabled, options = {}) {
+    this.enabled = Boolean(enabled);
+    try {
+      window.localStorage.setItem(this.STORAGE_KEY, this.enabled ? 'true' : 'false');
+    } catch (_) {
+      // Ignore storage errors in restricted environments.
+    }
+    this.applyState();
+    if (!options.silent && typeof UI !== 'undefined' && UI.showToast) {
+      UI.showToast(this.enabled ? '已開啟注音符號' : '已關閉注音符號');
+    }
+  },
+
+  /**
+   * @brief Toggle Zhuyin annotations on or off for all annotated Chinese characters.
+   */
+  toggle() {
+    this.setEnabled(!this.enabled);
+  },
+
   init() {
+    this.loadPreference();
+    this.applyState();
     this.processElement(document.body);
     if (this._observer) this._observer.disconnect();
     this._observer = new MutationObserver((mutations) => {

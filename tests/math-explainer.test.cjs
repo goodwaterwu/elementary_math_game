@@ -237,7 +237,9 @@ test('offline shell caches every local script and loads the exam bank before the
   const html = fs.readFileSync('index.html','utf8');
   const worker = fs.readFileSync('sw.js','utf8');
   const scripts = [...html.matchAll(/<script[^>]*\ssrc="(js\/[^\"]+)"/g)].map(match => match[1]);
-  assert.ok(scripts.indexOf('js/exam-questions.js?v=15') < scripts.indexOf('js/app.js?v=15'));
+  const examIndex = scripts.indexOf('js/exam-questions.js?v=16');
+  const appIndex = scripts.indexOf('js/app.js?v=16');
+  assert.ok(examIndex >= 0 && appIndex > examIndex);
   for (const script of scripts) {
     assert.ok(worker.includes(`'./${script}'`), `${script}: not cached`);
     assert.ok(fs.existsSync(script.split('?')[0]), `${script}: file missing`);

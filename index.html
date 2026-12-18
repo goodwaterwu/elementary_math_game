@@ -21,9 +21,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="css/styles.css?v=15" />
+  <link rel="stylesheet" href="css/styles.css?v=16" />
 </head>
-<body class="text-slate-800 antialiased">
+<body class="text-slate-800 antialiased zhuyin-off">
   <!-- 頂部固定導覽列（針對手機與平板最佳化雙層／單層自適應配置） -->
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-2 border-sky-200 shadow-sm safe-top">
     <div class="max-w-6xl mx-auto px-3 sm:px-5 pb-2.5 pt-1 sm:py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
@@ -47,7 +47,10 @@
         </div>
 
         <!-- 手機／平板版右側工具按鈕（桌機 lg 以上移到右側統一排列） -->
-        <div class="flex lg:hidden items-center gap-1.5 shrink-0 pl-1">
+        <div class="flex lg:hidden items-center gap-1 sm:gap-1.5 shrink-0 pl-1">
+          <button onclick="ZhuyinEngine.toggle()" class="js-btn-zhuyin zy-skip px-2 sm:px-2.5 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-600 text-xs sm:text-sm font-black flex items-center justify-center gap-1 shrink-0 transition whitespace-nowrap select-none touch-manipulation active:scale-95" title="切換注音顯示（目前：關閉）" aria-label="切換注音符號顯示" aria-pressed="false">
+            <span class="sm:hidden">注</span><span class="hidden sm:inline">注音</span><span class="js-zhuyin-state px-1 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[10px] sm:text-xs leading-none">關</span>
+          </button>
           <button onclick="AudioEngine.toggleMute()" class="js-btn-sound w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 flex items-center justify-center shrink-0 transition" title="音效開關">
             🔊
           </button>
@@ -79,6 +82,9 @@
 
         <!-- 桌機版工具按鈕 -->
         <div class="hidden lg:flex items-center gap-1.5 shrink-0">
+          <button id="btn-zhuyin" onclick="ZhuyinEngine.toggle()" class="js-btn-zhuyin zy-skip px-2.5 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-600 text-xs sm:text-sm font-black flex items-center justify-center gap-1 shrink-0 transition whitespace-nowrap select-none touch-manipulation active:scale-95" title="切換注音顯示（目前：關閉）" aria-label="切換注音符號顯示" aria-pressed="false">
+            <span>注音</span><span class="js-zhuyin-state px-1 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[10px] sm:text-xs leading-none">關</span>
+          </button>
           <button id="btn-sound" onclick="AudioEngine.toggleMute()" class="js-btn-sound w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 flex items-center justify-center shrink-0 transition" title="音效開關">
             🔊
           </button>
@@ -120,13 +126,13 @@
   <script type="module" src="js/cloud-storage.js"></script>
 
   <!-- 世界各國漫畫版地圖與真實景點小百科模組 -->
-  <script src="js/world-maps.js?v=15"></script>
+  <script src="js/world-maps.js?v=16"></script>
   <!-- 台灣國小建構式數學動畫與語音解說模組 -->
-  <script src="js/math-explainer.js?v=15"></script>
+  <script src="js/math-explainer.js?v=16"></script>
 
-  <script src="js/exam-questions.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/exam-questions.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
   <!-- 擴充全站國字注音辭典（確保所有世界地圖景點與解說皆有注音） -->
-  <script src="js/zhuyin-extra.js?v=15"></script>
+  <script src="js/zhuyin-extra.js?v=16"></script>
 </body>
 </html>

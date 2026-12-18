@@ -287,3 +287,13 @@ header .zy-char {
   line-height: 1;
   align-self: center;
 }
+body.zhuyin-off .zy-bpmf-box {
+  display: none;
+}
+body.zhuyin-off .zy-char {
+  line-height: inherit;
+  margin: 0;
+}
+body.zhuyin-off .zy-han {
+  line-height: inherit;
+}
