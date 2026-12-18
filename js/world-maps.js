@@ -1025,9 +1025,165 @@ const WorldMaps = {
   },
 
   /**
-   * @brief Fetch a real photograph URL for a landmark from the Wikipedia REST API.
+   * @brief Verified English Wikipedia fallback titles for landmarks whose Chinese Wikipedia
+   *        article is missing or lacks a freely licensed Wikimedia Commons lead image.
+   */
+  WIKI_EN_FALLBACKS: {
+    '松島': 'Matsushima',
+    '澀谷站前十字路口': 'Shibuya Crossing',
+    '嵐山': 'Arashiyama',
+    '漢江': 'Han River (Korea)',
+    '丹陽郡': 'Danyang County',
+    '海雲台': 'Haeundae Beach',
+    '鎮海區': 'Jinhae-gu',
+    '全州韓屋村': 'Jeonju Hanok Village',
+    '白龍寺': 'Wat Rong Khun',
+    '拜縣': 'Pai, Thailand',
+    '披邁歷史公園': 'Phimai Historical Park',
+    '考艾國家公園': 'Khao Yai National Park',
+    '大城歷史公園': 'Ayutthaya Historical Park',
+    '桂河大橋': 'Burma Railway',
+    '鄭王廟': 'Wat Arun',
+    '美功鐵道市場': 'Maeklong Railway',
+    '丹嫩莎朵水上市場': 'Damnoen Saduak Floating Market',
+    '皮皮群島': 'Phi Phi Islands',
+    '麗貝島': 'Ko Lipe',
+    '凱恩斯': 'Cairns',
+    '普芬比利鐵路': 'Puffing Billy Railway',
+    '菲利普島': 'Phillip Island',
+    '庫伯佩迪': 'Coober Pedy',
+    '尖峰石陣': 'The Pinnacles (Western Australia)',
+    '雷因格海角': 'Cape Reinga',
+    '天空塔_(奧克蘭)': 'Sky Tower (Auckland)',
+    '瑪塔瑪塔': 'Matamata',
+    '胡卡瀑布': 'Huka Falls',
+    '馬爾堡峽灣': 'Marlborough Sounds',
+    '法蘭茲約瑟夫冰川': 'Franz Josef Glacier',
+    '蒂卡波湖': 'Lake Tekapo',
+    '摩拉基大圓石': 'Moeraki Boulders',
+    '聖心聖殿': 'Sacré-Cœur, Paris',
+    '老橋_(佛羅倫薩)': 'Ponte Vecchio',
+    '白露里治奧舊城': 'Civita di Bagnoregio',
+    '湖區_(英格蘭)': 'Lake District',
+    '舍伍德森林': 'Sherwood Forest',
+    '七姐妹崖': 'Seven Sisters, Sussex',
+    '獅子紀念碑': 'Lion Monument',
+    '格呂耶爾': 'Gruyères',
+    '日內瓦大噴泉': "Jet d'Eau",
+    '蘭德瓦瑟高架橋': 'Landwasser Viaduct',
+    '雲門_(雕塑)': 'Millennium Park',
+    '約瑟米蒂國家公園': 'Yosemite National Park',
+    '馬蹄灣_(亞利桑那州)': 'Horseshoe Bend (Arizona)',
+    '蓋貝依城堡': 'Citadel of Qaitbay',
+    '汗哈利利': 'Khan el-Khalili',
+    '達哈布': 'Dahab',
+    '阿馬爾納': 'Amarna',
+    '丹達臘神廟建築群': 'Dendera Temple complex',
+    '哈特謝普蘇特葬祭廟': 'Mortuary Temple of Hatshepsut',
+    '康翁波神廟': 'Temple of Kom Ombo',
+    '菲萊神廟': 'Philae',
+    '未完成的方尖碑': 'Unfinished obelisk'
+  },
+
+  /**
+   * @brief Escape HTML special characters for safe interpolation into modal markup.
+   * @param {string} str Raw text string.
+   * @return {string} HTML-escaped string.
+   */
+  _escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  /**
+   * @brief Strip HTML tags and collapse whitespace from Wikimedia extmetadata fields.
+   * @param {string} html Raw HTML snippet returned by MediaWiki extmetadata.
+   * @return {string} Plain-text string.
+   */
+  _stripHtml(html) {
+    return String(html || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  },
+
+  /**
+   * @brief Verify that a Wikimedia image uses a free-use license hosted on Wikimedia Commons.
+   * @param {Object} extmetadata MediaWiki imageinfo extmetadata object.
+   * @param {string} repo Image repository identifier ("shared" for Wikimedia Commons, "local" for local wiki).
+   * @return {boolean} True if the image is verified free to use; false otherwise.
+   */
+  _isFreeLicense(extmetadata, repo) {
+    if (repo === 'local') return false;
+    if (!extmetadata) return false;
+    const nonFree = extmetadata.NonFree && extmetadata.NonFree.value;
+    if (nonFree && String(nonFree).toLowerCase() === 'true') return false;
+
+    const shortName = String((extmetadata.LicenseShortName && extmetadata.LicenseShortName.value) || '').trim();
+    const usageTerms = String((extmetadata.UsageTerms && extmetadata.UsageTerms.value) || '').trim();
+    if (!shortName && !usageTerms) return false;
+
+    if (/fair use|non-free|all rights reserved|nc|nd/i.test(shortName)) return false;
+
+    const allowed = /^(cc[- ]?(by|zero|0)|cc0|public domain|pd|gfdl|fal|free art|bsd|mit|gpl|lgpl|mpl|apache|wtfpl|attribution|copyrighted free use|kogl type 1)/i;
+    return allowed.test(shortName) || /creative commons|public domain|gnu free documentation/i.test(`${shortName} ${usageTerms}`);
+  },
+
+  /**
+   * @brief Fetch a verified freely licensed Wikimedia Commons photo and attribution metadata
+   *        from a specific Wikipedia host.
+   * @param {string} host Wikipedia hostname (e.g., "zh.wikipedia.org" or "en.wikipedia.org").
+   * @param {string} title Wikipedia article title.
+   * @return {Promise<Object|null>} Photo metadata object or null if unavailable or non-free.
+   */
+  async _fetchWikiPhotoFromHost(host, title) {
+    const queryUrl = `https://${host}/w/api.php?action=query&redirects=1&converttitles=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=640&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(title)}`;
+    const res = await fetch(queryUrl, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const page = data && data.query && data.query.pages && data.query.pages[0];
+    if (!page || page.missing || !page.pageimage || !page.thumbnail || !page.thumbnail.source) {
+      return null;
+    }
+
+    const infoUrl = `https://${host}/w/api.php?action=query&prop=imageinfo&iiprop=url|extmetadata&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(`File:${page.pageimage}`)}`;
+    const infoRes = await fetch(infoUrl, { headers: { Accept: 'application/json' } });
+    if (!infoRes.ok) return null;
+    const infoData = await infoRes.json();
+    const filePage = infoData && infoData.query && infoData.query.pages && infoData.query.pages[0];
+    const ii = filePage && filePage.imageinfo && filePage.imageinfo[0];
+    const meta = (ii && ii.extmetadata) || {};
+
+    if (!this._isFreeLicense(meta, filePage && filePage.imagerepository)) {
+      return null;
+    }
+
+    const rawAuthor = (meta.Artist && meta.Artist.value) || (meta.Credit && meta.Credit.value) || '';
+    let author = this._stripHtml(rawAuthor);
+    if (author.length > 60) {
+      author = `${author.slice(0, 57)}...`;
+    }
+    const license = String((meta.LicenseShortName && meta.LicenseShortName.value) || 'Free License').trim();
+    const licenseUrl = String((meta.LicenseUrl && meta.LicenseUrl.value) || '').trim();
+    const sourceUrl = String((ii && ii.descriptionurl) || `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(page.pageimage)}`).trim();
+
+    return {
+      url: page.thumbnail.source,
+      author: author || 'Wikimedia Commons 貢獻者',
+      license,
+      licenseUrl: /^https?:\/\//i.test(licenseUrl) ? licenseUrl : '',
+      sourceUrl: /^https?:\/\//i.test(sourceUrl) ? sourceUrl : ''
+    };
+  },
+
+  /**
+   * @brief Fetch a verified freely licensed photograph and attribution metadata for a landmark.
    * @param {string} wikiTitle Wikipedia article title in Traditional/Simplified Chinese.
-   * @return {Promise<string|null>} Resolved thumbnail image URL, or null if unavailable.
+   * @return {Promise<Object|null>} Resolved photo metadata object ({url, author, license, licenseUrl, sourceUrl}), or null if unavailable.
    */
   async fetchLandmarkImage(wikiTitle) {
     if (!wikiTitle) return null;
@@ -1035,18 +1191,15 @@ const WorldMaps = {
       return this._imageCache[wikiTitle];
     }
     try {
-      const url = `https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wikiTitle)}`;
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!res.ok) {
-        this._imageCache[wikiTitle] = null;
-        return null;
+      const enFallback = this.WIKI_EN_FALLBACKS[wikiTitle];
+      let photo = null;
+      if (enFallback) {
+        photo = await this._fetchWikiPhotoFromHost('en.wikipedia.org', enFallback);
+      } else {
+        photo = await this._fetchWikiPhotoFromHost('zh.wikipedia.org', wikiTitle);
       }
-      const data = await res.json();
-      const imgUrl = (data.thumbnail && data.thumbnail.source) ||
-                     (data.originalimage && data.originalimage.source) ||
-                     null;
-      this._imageCache[wikiTitle] = imgUrl;
-      return imgUrl;
+      this._imageCache[wikiTitle] = photo;
+      return photo;
     } catch (_) {
       return null;
     }
@@ -1069,6 +1222,7 @@ const WorldMaps = {
     const prevIdx = (safeIdx - 1 + total) % total;
     const nextIdx = (safeIdx + 1) % total;
     const imgContainerId = `landmark-photo-box-${grade}-${semester}-${safeIdx}`;
+    const attrContainerId = `landmark-photo-attr-${grade}-${semester}-${safeIdx}`;
 
     UI.openModal(`
       <div class="space-y-4">
@@ -1090,12 +1244,15 @@ const WorldMaps = {
           </button>
         </div>
 
-        <!-- 真實景點照片區（自動從維基百科載入，離線時顯示插畫明信片） -->
-        <div id="${imgContainerId}" class="relative w-full h-52 sm:h-60 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-100 to-emerald-100 border-2 border-slate-200 flex items-center justify-center shadow-inner">
-          <div class="flex flex-col items-center gap-2 text-slate-500 text-xs font-bold">
-            <div class="w-8 h-8 rounded-full border-4 border-sky-300 border-t-sky-600 animate-spin"></div>
-            <span>正在載入真實景點照片...</span>
+        <!-- 真實景點照片區（僅載入 Wikimedia Commons 免費授權照片並標示授權資訊） -->
+        <div class="space-y-1.5">
+          <div id="${imgContainerId}" class="relative w-full h-52 sm:h-60 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-100 to-emerald-100 border-2 border-slate-200 flex items-center justify-center shadow-inner">
+            <div class="flex flex-col items-center gap-2 text-slate-500 text-xs font-bold">
+              <div class="w-8 h-8 rounded-full border-4 border-sky-300 border-t-sky-600 animate-spin"></div>
+              <span>正在載入免費授權景點照片...</span>
+            </div>
           </div>
+          <div id="${attrContainerId}" class="text-[11px] text-slate-500 font-medium leading-snug px-1 min-h-[16px]"></div>
         </div>
 
         <!-- 景點介紹文字 -->
@@ -1118,25 +1275,45 @@ const WorldMaps = {
       </div>
     `);
 
-    this.fetchLandmarkImage(lm.wiki).then((imgUrl) => {
+    this.fetchLandmarkImage(lm.wiki).then((photo) => {
       const box = document.getElementById(imgContainerId);
+      const attrBox = document.getElementById(attrContainerId);
       if (!box) return;
-      if (imgUrl) {
+      if (photo && photo.url) {
+        const safeUrl = this._escapeHtml(photo.url);
+        const safeName = this._escapeHtml(lm.name);
+        const safeAuthor = this._escapeHtml(photo.author);
+        const safeLicense = this._escapeHtml(photo.license);
+        const safeLicenseUrl = this._escapeHtml(photo.licenseUrl);
+        const safeSourceUrl = this._escapeHtml(photo.sourceUrl);
+
         box.innerHTML = `
-          <img src="${imgUrl}" alt="${lm.name}" class="w-full h-full object-cover" loading="eager" referrerpolicy="no-referrer"
-               onerror="this.parentElement.innerHTML='<div class=\\'flex flex-col items-center justify-center p-4 text-center text-slate-500\\'><span class=\\'text-5xl mb-2\\'>${map.flag}</span><span class=\\'text-sm font-black text-slate-700\\'>${lm.name}</span><span class=\\'text-xs font-bold mt-1\\'>目前無法載入網路照片</span></div>'" />
+          <img src="${safeUrl}" alt="${safeName}" class="w-full h-full object-cover" loading="eager" referrerpolicy="no-referrer"
+               onerror="this.parentElement.innerHTML='<div class=\\'flex flex-col items-center justify-center p-4 text-center text-slate-500\\'><span class=\\'text-5xl mb-2\\'>${map.flag}</span><span class=\\'text-sm font-black text-slate-700\\'>${safeName}</span><span class=\\'text-xs font-bold mt-1\\'>目前無法載入網路照片</span></div>'" />
           <span class="absolute bottom-2 right-2 bg-slate-900/65 text-white text-[10px] font-bold px-2 py-0.5 rounded-full backdrop-blur-sm">
-            📷 Wikipedia 真實照片
+            📷 ${safeLicense}
           </span>
         `;
+        if (attrBox) {
+          const sourceLink = safeSourceUrl
+            ? `<a href="${safeSourceUrl}" target="_blank" rel="noopener noreferrer" class="underline hover:text-sky-700">Wikimedia Commons</a>`
+            : 'Wikimedia Commons';
+          const licenseLink = safeLicenseUrl
+            ? `<a href="${safeLicenseUrl}" target="_blank" rel="noopener noreferrer" class="underline hover:text-sky-700">${safeLicense}</a>`
+            : safeLicense;
+          attrBox.innerHTML = `照片來源：${sourceLink} ｜ 作者：${safeAuthor} ｜ 授權：${licenseLink}`;
+        }
       } else {
         box.innerHTML = `
           <div class="flex flex-col items-center justify-center p-4 text-center text-slate-500">
             <span class="text-5xl mb-2">${map.flag}</span>
             <span class="text-sm font-black text-slate-700">${lm.name}（${lm.region}）</span>
-            <span class="text-xs font-bold mt-1">目前為離線狀態或暫無網路照片</span>
+            <span class="text-xs font-bold mt-1">目前為離線狀態或暫無免費授權照片</span>
           </div>
         `;
+        if (attrBox) {
+          attrBox.textContent = '';
+        }
       }
     });
   }
